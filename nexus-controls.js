@@ -34,54 +34,93 @@
       const action = button.dataset.nexusDateAction;
       if (action === 'previous' || action === 'next') {
         activeDate.view = new Date(activeDate.view.getFullYear(), activeDate.view.getMonth() + (action === 'next' ? 1 : -1), 1);
-        paintDatePopover();
+        activeDate.focusDate = dateKey(activeDate.view.getFullYear(), activeDate.view.getMonth() + 1, 1);
+        paintDatePopover(true);
       } else if (action === 'day') {
         activeDate.selected = button.dataset.date;
+        activeDate.focusDate = activeDate.selected;
         if (activeDate.input.type === 'date') commitDatePicker(true);
-        else paintDatePopover();
+        else paintDatePopover(true);
       } else if (action === 'today') {
         activeDate.selected = localDateKey(new Date());
+        activeDate.focusDate = activeDate.selected;
+        activeDate.view = new Date(activeDate.selected + 'T12:00:00');
         if (activeDate.input.type === 'date') commitDatePicker(true);
-        else paintDatePopover();
+        else paintDatePopover(true);
       } else if (action === 'clear') {
+        if (!dateIsOptional(activeDate.input)) return;
         activeDate.input.value = '';
+        syncDateTrigger(activeDate.input, activeDate.trigger);
         fire(activeDate.input, 'input');
         fire(activeDate.input, 'change');
-        closeDatePicker();
+        closeDatePicker(true);
       } else if (action === 'hour' || action === 'minute') {
-        const [hour, minute] = activeDate.time.split(':').map(Number);
+        const parts = activeDate.time.split(':').map(Number);
         const offset = Number(button.dataset.step) * (action === 'hour' ? 60 : 1);
-        const total = (hour * 60 + minute + offset + 1440) % 1440;
-        activeDate.time = `${pad(Math.floor(total / 60))}:${pad(total % 60)}`;
-        paintDatePopover();
+        const total = (parts[0] * 60 + parts[1] + offset + 1440) % 1440;
+        activeDate.time = pad(Math.floor(total / 60)) + ':' + pad(total % 60);
+        paintDatePopover(true);
       } else if (action === 'apply') commitDatePicker(true);
       else if (action === 'cancel') closeDatePicker(true);
     });
     popover.addEventListener('change', event => {
-      if (event.target.matches('[data-nexus-date-year]') && activeDate) {
+      if (!activeDate) return;
+      if (event.target.matches('[data-nexus-date-month]')) {
+        activeDate.view = new Date(activeDate.view.getFullYear(), Number(event.target.value), 1);
+        activeDate.focusDate = dateKey(activeDate.view.getFullYear(), activeDate.view.getMonth() + 1, 1);
+        paintDatePopover(true);
+      } else if (event.target.matches('[data-nexus-date-year]')) {
         const year = Math.max(1, Math.min(9999, Number(event.target.value) || activeDate.view.getFullYear()));
         activeDate.view = new Date(year, activeDate.view.getMonth(), 1);
-        paintDatePopover();
+        activeDate.focusDate = dateKey(year, activeDate.view.getMonth() + 1, 1);
+        paintDatePopover(true);
       }
     });
     return popover;
   };
 
+  const dateKey = (year, month, day) => String(year).padStart(4, '0') + '-' + pad(month) + '-' + pad(day);
+  const dateIsOptional = input => !input.required && input.getAttribute('aria-required') !== 'true' && input.dataset.allowClear !== 'false';
+  const dateWithinLimits = (input, value, time = '') => {
+    const min = String(input.min || '').slice(0, 10), max = String(input.max || '').slice(0, 10);
+    if (input.type === 'datetime-local' && time) {
+      const candidate = value + 'T' + time;
+      const minDateTime = String(input.min || '').slice(0, 16), maxDateTime = String(input.max || '').slice(0, 16);
+      return (!minDateTime || candidate >= minDateTime) && (!maxDateTime || candidate <= maxDateTime);
+    }
+    return (!min || value >= min) && (!max || value <= max);
+  };
+  const syncDateTrigger = (input, trigger) => {
+    if (!trigger?.isConnected) return;
+    const value = input.value || '';
+    const date = input.type === 'datetime-local' ? value.slice(0, 10) : value;
+    const time = input.type === 'datetime-local' ? readTime(value) : null;
+    const display = validDateKey(date) ? displayDate(date) + (time ? ' · ' + time[1] + ':' + time[2] : '') : 'Choose date';
+    const valueNode = trigger.querySelector('.nexus-date-value');
+    if (valueNode) valueNode.textContent = display;
+    trigger.setAttribute('aria-label', labelFor(input) + ': ' + display);
+  };
+
   const positionPopover = (popover, anchor) => {
     if (!anchor?.isConnected) return;
     const rect = anchor.getBoundingClientRect();
-    const width = Math.min(popover.id === 'nexusColorPickerPopover' ? 410 : 360, window.innerWidth - 20);
-    const height = Math.min(popover.scrollHeight || popover.offsetHeight || 410, window.innerHeight - 20);
-    const left = Math.max(10, Math.min(rect.left, window.innerWidth - width - 10));
-    const top = rect.bottom + height + 10 <= window.innerHeight ? rect.bottom + 8 : Math.max(10, rect.top - height - 8);
-    popover.style.width = `${width}px`;
-    popover.style.maxHeight = `${height}px`;
-    popover.style.overflowY = popover.id === 'nexusColorPickerPopover' ? 'auto' : '';
-    popover.style.left = `${left}px`;
-    popover.style.top = `${top}px`;
+    const viewport = window.visualViewport;
+    const viewportWidth = viewport?.width || window.innerWidth;
+    const viewportHeight = viewport?.height || window.innerHeight;
+    const viewportTop = viewport?.offsetTop || 0;
+    const width = Math.max(240, Math.min(popover.id === 'nexusColorPickerPopover' ? 410 : 360, viewportWidth - 20));
+    const height = Math.max(180, Math.min(popover.scrollHeight || popover.offsetHeight || 410, viewportHeight - 20));
+    const left = Math.max(10, Math.min(rect.left, viewportWidth - width - 10));
+    const below = rect.bottom + height + 10 <= viewportTop + viewportHeight;
+    const top = below ? rect.bottom + 8 : Math.max(viewportTop + 10, Math.min(rect.top - height - 8, viewportTop + viewportHeight - height - 10));
+    popover.style.width = width + 'px';
+    popover.style.maxHeight = Math.max(180, viewportHeight - 20) + 'px';
+    popover.style.overflowY = 'auto';
+    popover.style.left = left + 'px';
+    popover.style.top = top + 'px';
   };
 
-  const paintDatePopover = () => {
+  const paintDatePopover = (focusDay = false) => {
     if (!activeDate) return;
     const popover = datePopover();
     const view = activeDate.view;
@@ -92,16 +131,34 @@
     const count = new Date(year, month + 1, 0).getDate();
     const cells = Array.from({ length: firstDay }, () => '<span class="nexus-date-empty" aria-hidden="true"></span>');
     for (let day = 1; day <= count; day++) {
-      const key = `${year}-${pad(month + 1)}-${pad(day)}`;
+      const key = dateKey(year, month + 1, day);
       const selected = key === activeDate.selected;
+      const focused = key === activeDate.focusDate;
       const today = key === localDateKey(new Date());
-      cells.push(`<button type="button" class="nexus-date-day${selected ? ' is-selected' : ''}${today ? ' is-today' : ''}" data-nexus-date-action="day" data-date="${key}" aria-pressed="${selected}">${day}</button>`);
+      const disabled = !dateWithinLimits(activeDate.input, key);
+      const classes = 'nexus-date-day' + (selected ? ' is-selected' : '') + (focused ? ' is-focused' : '') + (today ? ' is-today' : '');
+      cells.push('<button type="button" role="gridcell" class="' + classes + '" data-nexus-date-action="day" data-date="' + key + '" aria-label="' + escapeHTML(new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }).format(new Date(key + 'T12:00:00'))) + '" aria-pressed="' + String(selected) + '"' + (today ? ' aria-current="date"' : '') + (disabled ? ' disabled' : '') + '>' + day + '</button>');
     }
     while (cells.length % 7) cells.push('<span class="nexus-date-empty" aria-hidden="true"></span>');
-    const timePart = activeDate.input.type === 'datetime-local' ? `<div class="nexus-date-time"><span>Time</span><div><button type="button" data-nexus-date-action="hour" data-step="-1" aria-label="Earlier hour">−</button><output>${activeDate.time}</output><button type="button" data-nexus-date-action="hour" data-step="1" aria-label="Later hour">+</button><i></i><button type="button" data-nexus-date-action="minute" data-step="-5" aria-label="Earlier five minutes">−</button><small>minutes</small><button type="button" data-nexus-date-action="minute" data-step="5" aria-label="Later five minutes">+</button></div></div>` : '';
-    popover.innerHTML = `<header class="nexus-date-head"><button type="button" data-nexus-date-action="previous" aria-label="Previous month">‹</button><div><strong>${escapeHTML(monthName)}</strong><input data-nexus-date-year type="number" min="1" max="9999" value="${year}" aria-label="Year"></div><button type="button" data-nexus-date-action="next" aria-label="Next month">›</button></header><div class="nexus-date-weekdays">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => `<span>${day}</span>`).join('')}</div><div class="nexus-date-grid">${cells.join('')}</div>${timePart}<footer class="nexus-date-foot"><button type="button" class="button button-small" data-nexus-date-action="today">Today</button><span></span><button type="button" class="button button-small" data-nexus-date-action="clear">Clear</button>${activeDate.input.type === 'datetime-local' ? '<button type="button" class="button button-primary button-small" data-nexus-date-action="apply">Apply</button>' : ''}</footer>`;
+    const months = Array.from({ length: 12 }, (_, index) => {
+      const label = new Intl.DateTimeFormat(undefined, { month: 'long' }).format(new Date(2020, index, 1));
+      return '<option value="' + index + '"' + (index === month ? ' selected' : '') + '>' + escapeHTML(label) + '</option>';
+    }).join('');
+    const timePart = activeDate.input.type === 'datetime-local' ? '<div class="nexus-date-time"><span>Time</span><div><button type="button" data-nexus-date-action="hour" data-step="-1" aria-label="Earlier hour">−</button><output>' + activeDate.time + '</output><button type="button" data-nexus-date-action="hour" data-step="1" aria-label="Later hour">+</button><i></i><button type="button" data-nexus-date-action="minute" data-step="-5" aria-label="Earlier five minutes">−</button><small>minutes</small><button type="button" data-nexus-date-action="minute" data-step="5" aria-label="Later five minutes">+</button></div></div>' : '';
+    const selectedText = activeDate.selected ? escapeHTML(displayDate(activeDate.selected)) : 'No date selected';
+    const clearButton = dateIsOptional(activeDate.input) ? '<button type="button" class="button button-small" data-nexus-date-action="clear">Clear</button>' : '';
+    const todayDisabled = !dateWithinLimits(activeDate.input, localDateKey(new Date()));
+    const apply = activeDate.input.type === 'datetime-local' ? '<button type="button" class="button button-primary button-small" data-nexus-date-action="apply"' + (activeDate.selected && dateWithinLimits(activeDate.input, activeDate.selected, activeDate.time) ? '' : ' disabled') + '>Apply</button>' : '';
+    const cancel = activeDate.input.type === 'datetime-local' ? '<button type="button" class="button button-small" data-nexus-date-action="cancel">Cancel</button>' : '';
+    popover.innerHTML = '<header class="nexus-date-head"><button type="button" data-nexus-date-action="previous" aria-label="Previous month">‹</button><div><select class="nexus-date-month" data-nexus-date-month aria-label="Month">' + months + '</select><input class="nexus-date-year" data-nexus-date-year type="number" min="1" max="9999" value="' + year + '" aria-label="Year"></div><button type="button" data-nexus-date-action="next" aria-label="Next month">›</button></header><div class="nexus-date-weekdays" aria-hidden="true">' + ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => '<span>' + day + '</span>').join('') + '</div><div class="nexus-date-grid" role="grid" aria-label="' + escapeHTML(monthName + ' ' + year) + '">' + cells.join('') + '</div>' + timePart + '<footer class="nexus-date-foot"><button type="button" class="button button-small" data-nexus-date-action="today"' + (todayDisabled ? ' disabled' : '') + '>Today</button><span class="nexus-date-selection" aria-live="polite">' + selectedText + '</span>' + clearButton + cancel + apply + '</footer>';
     popover.classList.remove('hidden');
+    activeDate.trigger.setAttribute('aria-expanded', 'true');
     positionPopover(popover, activeDate.trigger);
+    if (focusDay) {
+      const key = activeDate.focusDate || activeDate.selected;
+      const day = key && [...popover.querySelectorAll('.nexus-date-day')].find(button => button.dataset.date === key && !button.disabled);
+      day?.focus({ preventScroll: true });
+    }
   };
 
   const closeDatePicker = (restoreFocus = false) => {
@@ -109,26 +166,30 @@
     const trigger = activeDate?.trigger;
     activeDate = null;
     popover?.classList.add('hidden');
+    if (trigger?.isConnected) trigger.setAttribute('aria-expanded', 'false');
     if (restoreFocus && trigger?.isConnected) trigger.focus({ preventScroll: true });
   };
 
   const commitDatePicker = (close = false) => {
-    if (!activeDate) return;
+    if (!activeDate || !validDateKey(activeDate.selected) || !dateWithinLimits(activeDate.input, activeDate.selected, activeDate.time)) return false;
     const { input, trigger, selected, time } = activeDate;
-    input.value = input.type === 'datetime-local' ? `${selected}T${time}` : selected;
-    const text = input.type === 'datetime-local' ? `${displayDate(selected)} · ${time}` : displayDate(selected);
-    trigger.querySelector('.nexus-date-value').textContent = text || 'Choose date';
+    input.value = input.type === 'datetime-local' ? selected + 'T' + time : selected;
+    syncDateTrigger(input, trigger);
     fire(input, 'input');
     fire(input, 'change');
-    if (close) closeDatePicker();
+    if (close) closeDatePicker(true);
+    return true;
   };
 
   const openDatePicker = (input, trigger) => {
+    if (activeDate) closeDatePicker(false);
     const valueDate = input.type === 'datetime-local' ? input.value.slice(0, 10) : input.value;
-    const selected = validDateKey(valueDate) ? valueDate : localDateKey(new Date());
+    const existing = validDateKey(valueDate) ? valueDate : '';
+    const focusDate = existing || localDateKey(new Date());
     const timeMatch = readTime(input.value);
-    activeDate = { input, trigger, selected, time: timeMatch ? `${timeMatch[1]}:${timeMatch[2]}` : '09:00', view: new Date(`${selected}T12:00:00`) };
-    paintDatePopover();
+    activeDate = { input, trigger, selected: existing, focusDate, time: timeMatch ? timeMatch[1] + ':' + timeMatch[2] : '09:00', view: new Date(focusDate + 'T12:00:00') };
+    trigger.setAttribute('aria-controls', 'nexusDatePickerPopover');
+    paintDatePopover(true);
   };
 
   const hexToRgb = hex => {
@@ -439,7 +500,10 @@
       trigger.innerHTML = `<span class="nexus-date-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><rect x="3" y="5" width="14" height="12" rx="2.5" stroke="currentColor" stroke-width="1.5"/><path d="M6.5 3.5v3M13.5 3.5v3M3 8.5h14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span><span class="nexus-date-value">${escapeHTML(input.value ? (input.type === 'datetime-local' ? `${displayDate(input.value.slice(0, 10))} · ${readTime(input.value)?.[1]}:${readTime(input.value)?.[2]}` : displayDate(input.value)) : 'Choose date')}</span><span class="nexus-date-chevron" aria-hidden="true">⌄</span>`;
       wrapper.append(trigger);
       trigger.disabled = input.disabled;
+      trigger.setAttribute('aria-expanded', 'false');
       trigger.addEventListener('click', () => openDatePicker(input, trigger));
+      input.addEventListener('input', () => syncDateTrigger(input, trigger));
+      input.addEventListener('change', () => syncDateTrigger(input, trigger));
     });
     const colors = [...root.querySelectorAll(`${COLOR_SELECTOR}:not([data-nexus-color-enhanced])`)];
     if (root.matches?.(`${COLOR_SELECTOR}:not([data-nexus-color-enhanced])`)) colors.unshift(root);
@@ -500,8 +564,37 @@
     if (activeColor && !color?.contains(event.target) && !activeColor.trigger.contains(event.target)) closeColorPicker(true);
   });
   document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && activeDate) { event.preventDefault(); closeDatePicker(true); }
-    else if (event.key === 'Escape' && activeColor) { event.preventDefault(); closeColorPicker(false); }
+    if (event.key === 'Escape' && activeDate) { event.preventDefault(); event.stopImmediatePropagation(); closeDatePicker(true); return; }
+    if (event.key === 'Escape' && activeColor) { event.preventDefault(); event.stopImmediatePropagation(); closeColorPicker(false); return; }
+    if (!activeDate || !event.target.closest?.('#nexusDatePickerPopover')) return;
+    const dayButton = event.target.closest?.('.nexus-date-day');
+    if (!dayButton || dayButton.disabled) return;
+    const key = dayButton.dataset.date;
+    const date = new Date(key + 'T12:00:00');
+    let offset = null;
+    if (event.key === 'ArrowLeft') offset = -1;
+    else if (event.key === 'ArrowRight') offset = 1;
+    else if (event.key === 'ArrowUp') offset = -7;
+    else if (event.key === 'ArrowDown') offset = 7;
+    else if (event.key === 'Home') offset = -date.getDay();
+    else if (event.key === 'End') offset = 6 - date.getDay();
+    else if (event.key === 'PageUp' || event.key === 'PageDown') {
+      const amount = (event.key === 'PageDown' ? 1 : -1) * (event.shiftKey ? 12 : 1);
+      const targetMonth = new Date(date.getFullYear(), date.getMonth() + amount, 1);
+      const targetDay = Math.min(date.getDate(), new Date(targetMonth.getFullYear(), targetMonth.getMonth() + 1, 0).getDate());
+      date.setFullYear(targetMonth.getFullYear(), targetMonth.getMonth(), targetDay);
+      offset = 0;
+    } else if (event.key === 'Enter' && activeDate.input.type === 'datetime-local') {
+      event.preventDefault(); commitDatePicker(true); return;
+    } else return;
+    event.preventDefault();
+    if (offset !== 0 && offset !== null) date.setDate(date.getDate() + offset);
+    const next = localDateKey(date);
+    if (!dateWithinLimits(activeDate.input, next)) return;
+    activeDate.selected = next;
+    activeDate.focusDate = next;
+    activeDate.view = new Date(date.getFullYear(), date.getMonth(), 1);
+    paintDatePopover(true);
   });
   window.addEventListener('resize', () => {
     if (activeDate) positionPopover(datePopover(), activeDate.trigger);
