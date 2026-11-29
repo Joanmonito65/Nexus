@@ -17,8 +17,19 @@
   var activePanel = 'basic';
   var notesText = '';
   var converter = { type: 'length', from: 'meter', to: 'foot', input: '1', output: '', source: 'from', manualRate: '' };
+  var ISO_CURRENCY_DATA = Array.isArray(window.NEXUS_ISO_CURRENCIES) ? window.NEXUS_ISO_CURRENCIES : [['USD','US Dollar'],['EUR','Euro']];
+  var CURRENCY_CODE_SET = new Set(ISO_CURRENCY_DATA.map(function (entry) { return entry[0]; }));
   var currencyNames = Object.create(null);
+  var currencySymbols = Object.create(null);
+  ISO_CURRENCY_DATA.forEach(function (entry) { currencyNames[entry[0]] = entry[1]; currencySymbols[entry[0]] = currencySymbol(entry[0]); });
   var currencyRates = Object.create(null);
+  var currencySnapshot = null;
+  var currencyLastAttemptAt = 0;
+  var currencyRequest = null;
+  var currencyAbortController = null;
+  var currencyRefreshTimer = 0;
+  var currencySearches = { from: '', to: '' };
+  var CURRENCY_MIN_REQUEST_GAP_MS = 60 * 60 * 1000;
   var saveTimer = 0;
   var saveSequence = 0;
   var saveStatus = 'Workspace ready';
@@ -41,6 +52,16 @@
     'COMB','PERM','MOD','CLAMP'
   ]);
   var CONSTANT_NAMES = new Set(['PI','E','ANS','TAU','PHI','SQRT2','C','G','H','NA']);
+  function currencySymbol(code) {
+    try {
+      var part = new Intl.NumberFormat('en-US', { style: 'currency', currency: code, currencyDisplay: 'narrowSymbol' }).formatToParts(1).find(function (item) { return item.type === 'currency'; });
+      return part && part.value !== code && !/^[A-Z]{3}$/.test(part.value) ? part.value : '';
+    } catch (error) { return ''; }
+  }
+  function currencyUnitLabel(code, name) {
+    var symbol = currencySymbol(code);
+    return name + ' (' + code + (symbol ? ' · ' + symbol : '') + ')';
+  }
   var UNIT_GROUPS = {
     length:{label:'Length',units:[['millimeter','Millimeter',.001],['centimeter','Centimeter',.01],['meter','Meter',1],['kilometer','Kilometer',1000],['inch','Inch',.0254],['foot','Foot',.3048],['feet_inches','Feet and inches',.3048],['yard','Yard',.9144],['mile','Mile',1609.344],['nautical_mile','Nautical mile',1852]]},
     weight:{label:'Mass',units:[['milligram','Milligram',.000001],['gram','Gram',.001],['kilogram','Kilogram',1],['metric_ton','Metric ton',1000],['ounce','Ounce',.028349523125],['pound','Pound',.45359237],['stone','Stone',6.35029318],['ton_us','US short ton',907.18474]]},
@@ -58,7 +79,7 @@
     force:{label:'Force',units:[['newton','Newton',1],['kilonewton','Kilonewton',1000],['dyne','Dyne',.00001],['pound_force','Pound-force',4.4482216152605],['kilogram_force','Kilogram-force',9.80665]]},
     acceleration:{label:'Acceleration',units:[['meter_second2','Meter / second²',1],['foot_second2','Foot / second²',.3048],['standard_gravity','Standard gravity',9.80665]]},
     dataRate:{label:'Data rate',units:[['bit_second','Bit / second',1],['kilobit_second','Kilobit / second',1000],['megabit_second','Megabit / second',1e6],['gigabit_second','Gigabit / second',1e9],['byte_second','Byte / second',8],['megabyte_second','Megabyte / second',8e6]]},
-    money:{label:'Currency',units:['USD','EUR','GBP','JPY','CAD','AUD','CHF','CNY','MXN','INR','KRW','BRL','NZD','SEK','NOK','DKK','PLN','CZK','HUF','TRY','ILS','SGD','HKD','THB','IDR','ZAR','ISK','RON','BGN','PHP','MYR','AED','SAR','UAH','CLP','COP','ARS','TWD'].map(function(code){return [code,code];})}
+    money:{label:'Currency',units:ISO_CURRENCY_DATA.map(function(entry){return [entry[0],currencyUnitLabel(entry[0],entry[1])];})}
   };
   var UNIT_DEFAULTS={length:['meter','foot'],weight:['kilogram','pound'],temperature:['celsius','fahrenheit'],time:['minute','second'],speed:['kilometer_per_hour','mile_per_hour'],pressure:['pascal','psi'],area:['square_meter','square_foot'],volume:['liter','gallon_us'],energy:['joule','kilocalorie'],power:['watt','horsepower'],data:['megabyte','byte'],angle:['degree','radian'],frequency:['hertz','kilohertz'],force:['newton','pound_force'],acceleration:['meter_second2','standard_gravity'],dataRate:['megabit_second','megabyte_second'],money:['USD','EUR']};
   var LANGUAGES={
@@ -456,9 +477,10 @@
     return '<label class="calc-setting-row"><span><strong>' + htmlEscape(title) + '</strong><small>' + htmlEscape(description) + '</small></span><input type="checkbox" data-calc-setting="' + key + '" ' + (settings[key] ? 'checked' : '') + '></label>';
   }
 
-  function unitOptions(type, selected) {
+  function unitOptions(type, selected, query) {
     var group = UNIT_GROUPS[type] || UNIT_GROUPS.length;
-    var units=group.units.slice();if(type==='money'&&selected&&!units.some(function(unit){return unit[0]===selected;}))units.unshift([selected,currencyNames[selected]||selected]);
+    var units=group.units.slice();if(type==='money'&&selected&&!units.some(function(unit){return unit[0]===selected;}))units.unshift([selected,currencyUnitLabel(selected,currencyNames[selected]||selected)]);
+    if(type==='money'&&query){var needle=String(query).trim().toLocaleLowerCase();if(needle){var matches=units.filter(function(unit){return unit[0].toLocaleLowerCase().includes(needle)||String(currencyNames[unit[0]]||unit[1]).toLocaleLowerCase().includes(needle)||String(currencySymbols[unit[0]]||'').toLocaleLowerCase().includes(needle);});if(selected&&!matches.some(function(unit){return unit[0]===selected;})){var current=units.find(function(unit){return unit[0]===selected;});if(current)matches.unshift(current);}units=matches;}}
     return units.map(function (unit) { return '<option value="' + htmlEscape(unit[0]) + '" ' + (selected === unit[0] ? 'selected' : '') + '>' + htmlEscape(unit[1]) + '</option>'; }).join('');
   }
 
@@ -488,7 +510,7 @@
       <section class="card calc-display-card" aria-label="Calculator display"><div class="calc-display-top"><label for="calcExpressionInput" data-i18n="expression">${tr('expression')}</label><span class="calc-memory-indicator" data-calc-memory hidden>MEMORY</span><span class="calc-save-status" data-calc-save-status>${htmlEscape(saveStatus)}</span></div><input id="calcExpressionInput" class="calc-expression" data-calc-expression aria-label="Current expression" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="decimal" value="${htmlEscape(currentExpression)}"><div class="calc-result-line"><span class="calc-status" data-calc-status aria-live="polite">${tr('ready')}</span><strong class="calc-result" data-calc-result aria-live="polite">0</strong></div><div class="calc-display-controls"><div class="calc-angle-segments" role="group" aria-label="Angle mode">${[['deg','DEG'],['rad','RAD'],['grad','GRAD']].map(function(pair){return '<button type="button" class="button button-small '+(angleMode===pair[0]?'active':'')+'" data-calc-angle="'+pair[0]+'">'+pair[1]+'</button>';}).join('')}</div><span class="calc-angle-help">Trigonometry uses the selected angle mode.</span><span class="toolbar-spacer"></span><button type="button" class="text-button" data-calc-action="clear-history">Clear history</button></div></section>
       <section class="calc-view ${activePanel==='basic'?'active':''}" data-calc-panel="basic"><div class="card calc-keypad-card"><div class="calc-memory-row" aria-label="Memory controls">${memoryButtons}</div><div class="calc-basic-grid" aria-label="Basic calculator keys">${basic}</div><div class="calc-keypad-foot"><span>Type with your keyboard or use the keys.</span><button type="button" class="text-button" data-calc-action="random">Insert secure random</button></div></div></section>
       <section class="calc-view ${activePanel==='scientific'?'active':''}" data-calc-panel="scientific"><div class="card calc-science-pad"><div class="calc-panel-heading"><div><span class="eyebrow">FUNCTIONS &amp; STATISTICS</span><h2>Scientific</h2></div><span class="calc-panel-note">Use parentheses and commas for arguments</span></div><div class="calc-scientific-grid" aria-label="Scientific function keys">${scientific}</div><div class="calc-constants-row"><span>Constants</span>${[['π','pi'],['τ','tau'],['φ','phi'],['√2','sqrt2'],['c','c'],['g','g'],['h','h'],['Nₐ','na']].map(function(pair){return insertButton(pair[0],pair[1],'calc-key-constant',pair[1]);}).join('')}</div><p class="footer-note">Examples: <code>sin(30)</code>, <code>log(8, 2)</code>, <code>root(32, 5)</code>, <code>mean(2, 4, 9)</code>, <code>comb(8, 3)</code>.</p></div></section>
-      <section class="calc-view ${activePanel==='convert'?'active':''}" data-calc-panel="convert"><div class="card calc-converter-card"><div class="calc-panel-heading"><div><span class="eyebrow">UNITS &amp; CURRENCY</span><h2>Unit converter</h2></div><button type="button" class="button button-small" data-calc-action="refresh-currency">Update currency rate</button></div><div class="calc-converter-type"><label>Category<select class="select-control" data-converter-type>${converterTypes}</select></label></div><div class="calc-converter-grid"><label>From<select class="select-control" data-converter-from>${unitOptions(converter.type,converter.from)}</select><input class="calc-converter-value" data-converter-input inputmode="decimal" value="${htmlEscape(converter.input)}" aria-label="Value to convert"></label><button type="button" class="calc-swap-button" data-calc-action="swap-units" aria-label="Swap units"><svg class="calc-ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4 4-4-4 4-4"></path></svg></button><label>To<select class="select-control" data-converter-to>${unitOptions(converter.type,converter.to)}</select><input class="calc-converter-value" data-converter-output inputmode="decimal" value="${htmlEscape(converter.output)}" aria-label="Converted value"></label></div><label class="calc-manual-rate" data-currency-manual-rate hidden>Manual rate (from currency to currency)<input class="input-control" data-manual-rate inputmode="decimal" value="${htmlEscape(converter.manualRate)}" aria-label="Manual exchange rate"><small>Used locally when no saved reference rate is available.</small></label><p class="calc-converter-status" data-converter-status aria-live="polite">Choose a category and units to convert.</p><p class="calc-converter-privacy">Currency updates are optional. Only the selected currency codes are sent to Frankfurter; calculator expressions and workspace data are never sent.</p></div></section>
+      <section class="calc-view ${activePanel==='convert'?'active':''}" data-calc-panel="convert"><div class="card calc-converter-card"><div class="calc-panel-heading"><div><span class="eyebrow">UNITS &amp; CURRENCY</span><h2>Unit converter</h2></div><button type="button" class="button button-small" data-calc-action="refresh-currency" ${currencyRequest?"disabled":""}>Refresh rates</button></div><div class="calc-converter-type"><label>Category<select class="select-control" data-converter-type>${converterTypes}</select></label></div><div class="calc-converter-grid"><label>From<input class="calc-currency-search" data-currency-search="from" type="search" placeholder="Search currency code or name" aria-label="Search source currencies" value="${htmlEscape(currencySearches.from)}" ${converter.type==='money'?'':'hidden'}><select class="select-control" data-converter-from>${unitOptions(converter.type,converter.from,currencySearches.from)}</select><input class="calc-converter-value" data-converter-input inputmode="decimal" value="${htmlEscape(converter.input)}" aria-label="Value to convert"></label><button type="button" class="calc-swap-button" data-calc-action="swap-units" aria-label="Swap units"><svg class="calc-ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4 4-4-4 4-4"></path></svg></button><label>To<input class="calc-currency-search" data-currency-search="to" type="search" placeholder="Search currency code or name" aria-label="Search destination currencies" value="${htmlEscape(currencySearches.to)}" ${converter.type==='money'?'':'hidden'}><select class="select-control" data-converter-to>${unitOptions(converter.type,converter.to,currencySearches.to)}</select><input class="calc-converter-value" data-converter-output inputmode="decimal" value="${htmlEscape(converter.output)}" aria-label="Converted value"></label></div><label class="calc-manual-rate" data-currency-manual-rate hidden>Manual rate (from currency to currency)<input class="input-control" data-manual-rate inputmode="decimal" value="${htmlEscape(converter.manualRate)}" aria-label="Manual exchange rate"><small>Used locally when no saved reference rate is available.</small></label><p class="calc-converter-status" data-converter-status aria-live="polite">Choose a category and units to convert.</p><p class="calc-converter-privacy">Rates are optional indicative quotes. NEXUS requests one public USD rate table from ExchangeRate-API when needed; it sends no amount or workspace data. Cached rates stay on this device and may become outdated. <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Rates by ExchangeRate-API</a>.</p></div></section>
       <section class="calc-view ${activePanel==='base'?'active':''}" data-calc-panel="base"><div class="card calc-base-card"><div class="calc-panel-heading"><div><span class="eyebrow">NUMBER SYSTEMS</span><h2>Base converter</h2></div></div><label class="calc-base-input-label">Integer or prefixed value<input class="input-control" data-base-input inputmode="text" placeholder="Decimal, 0b…, 0o…, or 0x…" value="${htmlEscape(baseInputValue)}"></label><div class="calc-base-results" data-base-results><div class="calc-base-result-grid">${[['Binary','2'],['Octal','8'],['Decimal','10'],['Hexadecimal','16']].map(function(pair){return '<div class="calc-base-result"><span>'+pair[0]+'</span><strong data-base-output="'+pair[1]+'">—</strong><button type="button" class="text-button" data-base-copy="'+pair[1]+'" aria-label="Copy '+pair[0]+' value">Copy</button></div>';}).join('')}</div></div><p class="footer-note" data-base-hint>Supports signed safe integers. Prefixes such as <code>0b</code>, <code>0o</code>, and <code>0x</code> can also be pasted into the input.</p></div></section>
       <section class="calc-view ${activePanel==='history'?'active':''}" data-calc-panel="history"><div class="card calc-history-card"><div class="calc-panel-heading"><div><span class="eyebrow">LOCAL WORKSPACE</span><h2>Calculation history</h2><span class="muted" data-calc-history-count></span></div><div class="calc-history-actions"><button type="button" class="button button-small" data-calc-action="select-history">Select</button><button type="button" class="button button-small" data-calc-action="select-all-history" hidden>Select all</button><button type="button" class="button button-small button-danger" data-calc-action="delete-selected-history" hidden>Delete selected</button><button type="button" class="button button-small" data-calc-action="clear-history">Clear</button></div></div><div class="calc-history-list" data-calc-history><p class="calc-history-empty">Your calculations will appear here.</p></div></div></section>
       <section class="calc-view ${activePanel==='notes'?'active':''}" data-calc-panel="notes"><div class="card calc-notes-card"><div class="calc-panel-heading"><div><span class="eyebrow">PRIVATE WORKSPACE NOTES</span><h2>Calculator notes</h2></div></div><textarea class="calc-notes-input" data-calc-notes rows="10" placeholder="Keep formulas, working, and reminders with this workspace.">${htmlEscape(notesText)}</textarea><p class="footer-note">Notes stay in this NEXUS workspace and are included with its settings backup.</p></div></section>
@@ -577,7 +599,7 @@
   }
 
   function snapshot() {
-    return {settings:Object.assign({},settings),angleMode:angleMode,lastAnswer:lastAnswer,memoryValue:memoryValue,currentExpression:currentExpression,currentResult:currentResult,answerVisible:answerVisible,lastRepeatOperation:lastRepeatOperation,history:calculationHistory.slice(0,Number(settings.historyLimit)||1000),notes:notesText,activePanel:activePanel,converter:Object.assign({},converter),currencyRates:Object.assign({},currencyRates),baseInput:baseInputValue};
+    return {settings:Object.assign({},settings),angleMode:angleMode,lastAnswer:lastAnswer,memoryValue:memoryValue,currentExpression:currentExpression,currentResult:currentResult,answerVisible:answerVisible,lastRepeatOperation:lastRepeatOperation,history:calculationHistory.slice(0,Number(settings.historyLimit)||1000),notes:notesText,activePanel:activePanel,converter:Object.assign({},converter),currencyRates:Object.assign({},currencyRates),currencySnapshot:currencySnapshot?{base:currencySnapshot.base,rates:Object.assign({},currencySnapshot.rates),updatedAt:currencySnapshot.updatedAt,nextUpdateAt:currencySnapshot.nextUpdateAt}:null,currencyLastAttemptAt:currencyLastAttemptAt,baseInput:baseInputValue};
   }
 
   async function persistSnapshot() {
@@ -594,9 +616,23 @@
     saveTimer=window.setTimeout(function(){saveTimer=0;void persistSnapshot();},320);
   }
 
+  function normalizeCurrencySnapshot(savedSnapshot) {
+    if (!savedSnapshot || savedSnapshot.base !== 'USD' || !savedSnapshot.rates || typeof savedSnapshot.rates !== 'object') return null;
+    var rates = Object.create(null);
+    Object.keys(savedSnapshot.rates).slice(0, 200).forEach(function (code) {
+      var rate = Number(savedSnapshot.rates[code]);
+      if (CURRENCY_CODE_SET.has(code) && Number.isFinite(rate) && rate > 0) rates[code] = rate;
+    });
+    if (!rates.USD) rates.USD = 1;
+    var updatedAt = Number(savedSnapshot.updatedAt), nextUpdateAt = Number(savedSnapshot.nextUpdateAt);
+    if (!Number.isFinite(updatedAt) || updatedAt <= 0 || updatedAt > Date.now() + 24 * 60 * 60 * 1000) return null;
+    if (!Number.isFinite(nextUpdateAt) || nextUpdateAt <= updatedAt || nextUpdateAt > updatedAt + 7 * 24 * 60 * 60 * 1000) nextUpdateAt = updatedAt + 24 * 60 * 60 * 1000;
+    return { base: 'USD', rates: rates, updatedAt: updatedAt, nextUpdateAt: nextUpdateAt };
+  }
+
   function restorePreferences(saved) {
     settings={language:'en',precision:12,scientificThreshold:12,grouping:true,europeanSeparator:false,leadingZero:true,fractionMode:false,improperFractions:false,numberWords:false,pemdas:true,autoMemory:true,appendAfterAnswer:true,trimAnswerBackspace:true,repeatEquals:false,autoCloseParentheses:true,iteratedFactorials:false,notesEnabled:true,practiceMode:false,historyLimit:1000};
-    angleMode='deg';lastAnswer=0;memoryValue=null;currentExpression='';currentResult=null;answerVisible=false;lastRepeatOperation=null;currentError='';calculationHistory=[];historySelection.clear();historySelectMode=false;notesText='';converter={type:'length',from:'meter',to:'foot',input:'1',output:'',source:'from',manualRate:''};currencyRates=Object.create(null);baseInputValue='';
+    angleMode='deg';lastAnswer=0;memoryValue=null;currentExpression='';currentResult=null;answerVisible=false;lastRepeatOperation=null;currentError='';calculationHistory=[];historySelection.clear();historySelectMode=false;notesText='';converter={type:'length',from:'meter',to:'foot',input:'1',output:'',source:'from',manualRate:''};currencyRates=Object.create(null);currencySnapshot=null;currencyLastAttemptAt=0;currencyRequest=null;baseInputValue='';
     if(!saved||typeof saved!=='object'){saveStatus='Workspace ready';return;}
     var restored=saved.settings&&typeof saved.settings==='object'?saved.settings:{};
     Object.keys(settings).forEach(function(key){if(Object.prototype.hasOwnProperty.call(restored,key)){var expected=typeof settings[key],candidate=restored[key];if(typeof candidate===expected)settings[key]=candidate;}});
@@ -615,7 +651,8 @@
     notesText=typeof saved.notes==='string'?saved.notes.slice(0,300000):'';
     activePanel=['basic','scientific','convert','base','history','notes','settings'].includes(saved.activePanel)?saved.activePanel:'basic';
     if(saved.converter&&typeof saved.converter==='object'&&UNIT_GROUPS[saved.converter.type]){var group=UNIT_GROUPS[saved.converter.type],valid=new Set(group.units.map(function(unit){return unit[0];}));converter={type:saved.converter.type,from:valid.has(saved.converter.from)?saved.converter.from:UNIT_DEFAULTS[saved.converter.type][0],to:valid.has(saved.converter.to)?saved.converter.to:UNIT_DEFAULTS[saved.converter.type][1],input:typeof saved.converter.input==='string'?saved.converter.input.slice(0,64):'1',output:typeof saved.converter.output==='string'?saved.converter.output.slice(0,64):'',source:saved.converter.source==='to'?'to':'from',manualRate:typeof saved.converter.manualRate==='string'?saved.converter.manualRate.slice(0,32):''};}
-    if(saved.currencyRates&&typeof saved.currencyRates==='object')Object.keys(saved.currencyRates).slice(0,200).forEach(function(key){var entry=saved.currencyRates[key];if(entry&&Number.isFinite(entry.rate)&&/^[A-Z]{3}-[A-Z]{3}$/.test(key))currencyRates[key]={rate:entry.rate,date:String(entry.date||'')};});
+    if(saved.currencyRates&&typeof saved.currencyRates==='object')Object.keys(saved.currencyRates).slice(0,200).forEach(function(key){var entry=saved.currencyRates[key],codes=key.split('-');if(entry&&Number.isFinite(entry.rate)&&entry.rate>0&&codes.length===2&&CURRENCY_CODE_SET.has(codes[0])&&CURRENCY_CODE_SET.has(codes[1]))currencyRates[key]={rate:entry.rate,date:String(entry.date||'')};});
+    currencySnapshot=normalizeCurrencySnapshot(saved.currencySnapshot);currencyLastAttemptAt=Number.isFinite(saved.currencyLastAttemptAt)&&saved.currencyLastAttemptAt>0&&saved.currencyLastAttemptAt<Date.now()+60000?saved.currencyLastAttemptAt:0;
     baseInputValue=typeof saved.baseInput==='string'?saved.baseInput.slice(0,128):'';
     saveStatus='Loaded from workspace';
   }
@@ -633,13 +670,30 @@
   }
 
   function currencyKey(from,to){return from+'-'+to;}
-  function conversionRate(from,to){
-    if(from===to)return 1;
-    var direct=currencyRates[currencyKey(from,to)];if(direct&&Number.isFinite(direct.rate))return direct;
-    var inverse=currencyRates[currencyKey(to,from)];if(inverse&&Number.isFinite(inverse.rate)&&inverse.rate!==0)return{rate:1/inverse.rate,date:inverse.date};
-    var manual=Number(String(converter.manualRate||'').replace(',','.'));return Number.isFinite(manual)&&manual>0?{rate:manual,date:'Manual'}:null;
+  function rateFromCachedSnapshot(from,to){
+    if(!currencySnapshot||currencySnapshot.base!=='USD')return null;
+    var fromRate=Number(currencySnapshot.rates[from]),toRate=Number(currencySnapshot.rates[to]);
+    if(!Number.isFinite(fromRate)||fromRate<=0||!Number.isFinite(toRate)||toRate<=0)return null;
+    return{rate:toRate/fromRate,date:new Date(currencySnapshot.updatedAt).toISOString().slice(0,10),updatedAt:currencySnapshot.updatedAt,nextUpdateAt:currencySnapshot.nextUpdateAt,stale:Date.now()>=currencySnapshot.nextUpdateAt,source:'public'};
   }
-
+  function conversionRate(from,to){
+    if(from===to)return{rate:1,date:'',source:'same',stale:false};
+    var snapshotRate=rateFromCachedSnapshot(from,to);if(snapshotRate)return snapshotRate;
+    var direct=currencyRates[currencyKey(from,to)];if(direct&&Number.isFinite(direct.rate))return{rate:direct.rate,date:String(direct.date||''),source:'legacy',stale:true};
+    var inverse=currencyRates[currencyKey(to,from)];if(inverse&&Number.isFinite(inverse.rate)&&inverse.rate!==0)return{rate:1/inverse.rate,date:String(inverse.date||''),source:'legacy',stale:true};
+    var manual=Number(String(converter.manualRate||'').replace(',','.'));
+    if(Number.isFinite(manual)&&manual>0){if(from===converter.to&&to===converter.from)manual=1/manual;return{rate:manual,date:'Manual',source:'manual'};}
+    return null;
+  }
+  function formatCurrencyTimestamp(timestamp){
+    var date=new Date(Number(timestamp));
+    if(!Number.isFinite(date.getTime()))return 'unknown time';
+    try{return new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'}).format(date);}catch(error){return date.toLocaleString();}
+  }
+  function currencyNextRefreshLabel(){
+    if(!currencySnapshot)return '';
+    return formatCurrencyTimestamp(currencySnapshot.nextUpdateAt);
+  }
   function convertCanonical(value,type,from,to){
     if(type==='temperature'){
       var celsius=from==='fahrenheit'?(value-32)*5/9:from==='kelvin'?value-273.15:value;
@@ -647,7 +701,7 @@
     }
     var group=UNIT_GROUPS[type];if(!group)throw new Error('Choose a supported conversion category.');
     if(type==='money'){
-      var rate=conversionRate(from,to);if(!rate)throw new Error('No rate is available for this pair yet. Update the rate or enter a manual rate.');
+      var rate=conversionRate(from,to);if(!rate)throw new Error('No public quote is cached for this currency pair. Enter a manual rate to convert it locally.');
       return{value:value*rate.rate,rate:rate};
     }
     var fromUnit=group.units.find(function(unit){return unit[0]===from;}),toUnit=group.units.find(function(unit){return unit[0]===to;});
@@ -668,61 +722,117 @@
     converter.input=fromInput.value;converter.output=toInput.value;
     var sourceText=source==='to'?toInput.value:fromInput.value,inputUnit=source==='to'?converter.to:converter.from,value=converterNumber(sourceText,inputUnit);
     if(!Number.isFinite(value)){if(status)status.textContent='Enter a valid number to convert.';return;}
+    var rateFrom=source==='to'?converter.to:converter.from,rateTo=source==='to'?converter.from:converter.to;
     try{
-      var result=convertCanonical(value,converter.type,source==='to'?converter.to:converter.from,source==='to'?converter.from:converter.to);
+      var result=convertCanonical(value,converter.type,rateFrom,rateTo);
       var output=typeof result==='object'?result.value:result;
       if(!Number.isFinite(output))throw new Error('That conversion is outside the supported range.');
       var text=converter.type==='length'&&(source==='to'?converter.from:converter.to)==='feet_inches'?formatFeetInches(output):new Intl.NumberFormat(settings.europeanSeparator?'de-DE':'en-US',{maximumFractionDigits:12,useGrouping:settings.grouping!==false}).format(output);
       if(sequence!==converterSequence)return;
       if(source==='to'){toInput.value=sourceText;fromInput.value=text;}else{fromInput.value=sourceText;toInput.value=text;}
       converter.input=fromInput.value;converter.output=toInput.value;
-      if(status)status.textContent=typeof result==='object'?'Rate '+result.rate.rate.toPrecision(7)+' · '+(result.rate.date||'saved quote'):'Converted locally with '+UNIT_GROUPS[converter.type].label.toLowerCase()+' factors.';
+      if(status){
+        if(converter.type==='money'){
+          if(rateFrom===rateTo)status.textContent='Same currency · no exchange quote needed.';
+          else if(result.rate.source==='manual')status.textContent='Manual rate · local only · 1 '+rateFrom+' = '+result.rate.rate.toPrecision(7)+' '+rateTo+'.';
+          else {
+            var updated=result.rate.updatedAt?formatCurrencyTimestamp(result.rate.updatedAt):(result.rate.date||'saved quote');
+            var sourceLabel=result.rate.source==='public'?'indicative rate':'saved cached rate';
+            var freshness=result.rate.stale?' · outdated':' (not a transaction quote)';
+            status.textContent='1 '+rateFrom+' = '+result.rate.rate.toPrecision(7)+' '+rateTo+' · '+sourceLabel+' updated '+updated+freshness+'.';
+          }
+        } else status.textContent='Converted locally with '+UNIT_GROUPS[converter.type].label.toLowerCase()+' factors.';
+      }
       scheduleSave();
     }catch(error){if(sequence===converterSequence&&status)status.textContent=error.message||'Could not convert those units.';}
   }
-
   function updateConverterUnits(){
     if(!root)return;
     var from=root.querySelector('[data-converter-from]'),to=root.querySelector('[data-converter-to]'),typeSelect=root.querySelector('[data-converter-type]');
     if(typeSelect)typeSelect.value=converter.type;
-    if(from)from.innerHTML=unitOptions(converter.type,converter.from);
-    if(to)to.innerHTML=unitOptions(converter.type,converter.to);
+    if(from)from.innerHTML=unitOptions(converter.type,converter.from,currencySearches.from);
+    if(to)to.innerHTML=unitOptions(converter.type,converter.to,currencySearches.to);
+    var fromSearch=root.querySelector('[data-currency-search="from"]'),toSearch=root.querySelector('[data-currency-search="to"]');
+    if(fromSearch)fromSearch.hidden=converter.type!=='money';
+    if(toSearch)toSearch.hidden=converter.type!=='money';
     var manual=root.querySelector('[data-currency-manual-rate]');if(manual){manual.hidden=converter.type!=='money';var manualInput=manual.querySelector('input');if(manualInput&&manualInput.value!==converter.manualRate)manualInput.value=converter.manualRate||'';}
     var refresh=root.querySelector('[data-calc-action="refresh-currency"]');if(refresh)refresh.hidden=converter.type!=='money';
     var input=root.querySelector('[data-converter-input]'),output=root.querySelector('[data-converter-output]');if(input)input.value=converter.input||'1';if(output)output.value=converter.output||'';
   }
 
-  async function refreshCurrencyRate(){
-    if(converter.type!=='money')return;
-    var status=root&&root.querySelector('[data-converter-status]'),button=root&&root.querySelector('[data-calc-action="refresh-currency"]');
-    if(status)status.textContent='Fetching public reference rate…';if(button)button.disabled=true;
-    try{
-      var currenciesResponse=await fetch('https://api.frankfurter.dev/v2/currencies',{cache:'no-store',credentials:'omit',mode:'cors',referrerPolicy:'no-referrer'});
-      if(!currenciesResponse.ok)throw new Error('Currency names are temporarily unavailable.');
-      var currencyPayload=await currenciesResponse.json(),currencyList=Array.isArray(currencyPayload)?currencyPayload:(currencyPayload.value||[]);
-      currencyNames=Object.create(null);
-      currencyList.forEach(function(item){if(item&&/^[A-Z]{3}$/.test(item.iso_code||item.code||'')){var code=item.iso_code||item.code;currencyNames[code]=item.name||code;}});
-      if(currencyNames[converter.from]||currencyNames[converter.to])UNIT_GROUPS.money.units=Array.from(new Set(UNIT_GROUPS.money.units.map(function(unit){return unit[0];}).concat(Object.keys(currencyNames)))).sort().map(function(code){return[code,(currencyNames[code]||code)+' ('+code+')'];});
-      updateConverterUnits();
-      if(converter.from===converter.to){currencyRates[currencyKey(converter.from,converter.to)]={rate:1,date:new Date().toISOString().slice(0,10)};}
-      else{
-        var rateResponse=await fetch('https://api.frankfurter.dev/v2/rate/'+encodeURIComponent(converter.from)+'/'+encodeURIComponent(converter.to),{cache:'no-store',credentials:'omit',mode:'cors',referrerPolicy:'no-referrer'});
-        if(!rateResponse.ok)throw new Error('That currency pair has no current reference rate.');
-        var rateData=await rateResponse.json(),rate=Number(rateData.rate);
-        if(!Number.isFinite(rate)||rate<=0)throw new Error('The service returned an invalid rate.');
-        currencyRates[currencyKey(converter.from,converter.to)]={rate:rate,date:String(rateData.date||'')};
-      }
-      var fromCode=converter.from,toCode=converter.to;
-      if(status)status.textContent='Reference rate updated for '+fromCode+' → '+toCode+'. Only currency codes were requested.';
-      updateConverterUnits();updateConversion('from');scheduleSave();
-    }catch(error){if(status)status.textContent=(error.message||'Currency rates are unavailable.')+' Enter a manual rate to convert offline.';}
-    finally{if(button)button.disabled=false;}
+  function scheduleCurrencyRefresh(delay){
+    if(currencyRefreshTimer)window.clearTimeout(currencyRefreshTimer);
+    currencyRefreshTimer=0;
+    if(!root||converter.type!=='money'||!currencySnapshot)return;
+    var wait=Math.max(1000,Number.isFinite(delay)?delay:currencySnapshot.nextUpdateAt-Date.now()+5000);
+    currencyRefreshTimer=window.setTimeout(function(){currencyRefreshTimer=0;if(root&&converter.type==='money')void refreshCurrencyRate(false);},wait);
   }
 
+  async function refreshCurrencyRate(force){
+    if(converter.type!=='money'||!root)return false;
+    if(converter.from===converter.to){updateConversion('from');return true;}
+    if(currencyRequest)return currencyRequest;
+    var now=Date.now(),status=root.querySelector('[data-converter-status]'),button=root.querySelector('[data-calc-action="refresh-currency"]');
+    if(!force&&currencySnapshot&&now<currencySnapshot.nextUpdateAt){updateConversion('from');scheduleCurrencyRefresh();return true;}
+    var nextAllowed=currencyLastAttemptAt+CURRENCY_MIN_REQUEST_GAP_MS;
+    if(currencyLastAttemptAt&&now<nextAllowed){
+      if(status)status.textContent=currencySnapshot?'NEXUS limits rate requests to once per hour; showing the saved quote. Next request after '+formatCurrencyTimestamp(nextAllowed)+'.':'A rate request was tried recently. Try again after '+formatCurrencyTimestamp(nextAllowed)+'.';
+      if(currencySnapshot)scheduleCurrencyRefresh(nextAllowed-now+1000);
+      return false;
+    }
+    if(status)status.textContent='Refreshing public indicative rates…';
+    if(button)button.disabled=true;
+    var requestRoot=root,requestWorkspaceId=loadedWorkspaceId;
+    var request=(async function(){
+      var controller=null;
+      try{
+        controller=new AbortController();currencyAbortController=controller;var timeout=window.setTimeout(function(){controller.abort();},12000),response;
+        try{response=await fetch('https://open.er-api.com/v6/latest/USD',{cache:'no-store',credentials:'omit',mode:'cors',referrerPolicy:'no-referrer',signal:controller.signal});}
+        finally{window.clearTimeout(timeout);}
+        if(root!==requestRoot||loadedWorkspaceId!==requestWorkspaceId)return false;
+        if(!response.ok)throw new Error(response.status===429?'The rate provider asked NEXUS to wait before refreshing.':'The public rate provider is temporarily unavailable.');
+        var payload=await response.json();
+        if(!payload||payload.result!=='success'||payload.base_code!=='USD'||!payload.rates||typeof payload.rates!=='object')throw new Error('The provider returned an invalid rate table.');
+        var rates=Object.create(null);
+        Object.keys(payload.rates).forEach(function(code){var rate=Number(payload.rates[code]);if(CURRENCY_CODE_SET.has(code)&&Number.isFinite(rate)&&rate>0)rates[code]=rate;});
+        rates.USD=1;
+        if(Object.keys(rates).length<100)throw new Error('The provider returned too few supported currencies; the previous cache was kept.');
+        var updatedAt=Number(payload.time_last_update_unix)*1000;
+        if(!Number.isFinite(updatedAt)||updatedAt<=0)updatedAt=Date.parse(payload.time_last_update_utc);
+        if(!Number.isFinite(updatedAt)||updatedAt<=0)throw new Error('The provider did not include a valid update time.');
+        var nextUpdateAt=Number(payload.time_next_update_unix)*1000;
+        if(!Number.isFinite(nextUpdateAt)||nextUpdateAt<=updatedAt)nextUpdateAt=updatedAt+24*60*60*1000;
+        currencySnapshot={base:'USD',rates:rates,updatedAt:updatedAt,nextUpdateAt:nextUpdateAt};
+        currencyLastAttemptAt=Date.now();
+        if(status)status.textContent='';
+        updateConverterUnits();
+        updateConversion('from');
+        scheduleCurrencyRefresh();
+        scheduleSave();
+        return true;
+      }catch(error){
+        if(root!==requestRoot||loadedWorkspaceId!==requestWorkspaceId)return false;
+        currencyLastAttemptAt=Date.now();
+        if(currencySnapshot){
+          updateConversion('from');
+          if(status)status.textContent='Refresh failed · showing '+(Date.now()>=currencySnapshot.nextUpdateAt?'outdated cached':'cached')+' rates from '+formatCurrencyTimestamp(currencySnapshot.updatedAt)+'. '+(error&&error.message?error.message:'Network unavailable.');
+          scheduleCurrencyRefresh(Math.max(60000,currencyLastAttemptAt+CURRENCY_MIN_REQUEST_GAP_MS-Date.now()));
+        }else if(status)status.textContent=(error&&error.message?error.message:'Public rates are unavailable.')+' Enter a manual rate for an offline conversion.';
+        scheduleSave();
+        return false;
+      }finally{
+        if(requestRoot===root&&root){var currentButton=root.querySelector('[data-calc-action="refresh-currency"]');if(currentButton)currentButton.disabled=false;}
+        if(currencyAbortController===controller)currencyAbortController=null;
+      }
+    }());
+    currencyRequest=request;
+    try{return await request;}finally{if(currencyRequest===request)currencyRequest=null;}
+  }
   function swapUnits(){
     var oldFrom=converter.from;converter.from=converter.to;converter.to=oldFrom;
     var oldInput=converter.input;converter.input=converter.output;converter.output=oldInput;
     if(converter.manualRate){var rate=Number(String(converter.manualRate).replace(',','.'));if(Number.isFinite(rate)&&rate)converter.manualRate=String(1/rate);}
+    var oldSearch=currencySearches.from;currencySearches.from=currencySearches.to;currencySearches.to=oldSearch;
     updateConverterUnits();updateConversion('from');scheduleSave();
   }
 
@@ -834,7 +944,7 @@
     else if (action === 'select-all-history') {calculationHistory.forEach(function(item){historySelection.add(item.id);});render();}
     else if (action === 'delete-selected-history') {calculationHistory=calculationHistory.filter(function(item){return !historySelection.has(item.id);});historySelection.clear();render();scheduleSave();}
     else if (action === 'swap-units') swapUnits();
-    else if (action === 'refresh-currency') void refreshCurrencyRate();
+    else if (action === 'refresh-currency') void refreshCurrencyRate(true);
     else if (action === 'appearance'&&bridge&&typeof bridge.openAppearance==='function') bridge.openAppearance();
     else if (action === 'reset-settings') {settings={language:'en',precision:12,scientificThreshold:12,grouping:true,europeanSeparator:false,leadingZero:true,fractionMode:false,improperFractions:false,numberWords:false,pemdas:true,autoMemory:true,appendAfterAnswer:true,trimAnswerBackspace:true,repeatEquals:false,autoCloseParentheses:true,iteratedFactorials:false,notesEnabled:true,practiceMode:false,historyLimit:1000};currentError='';render();scheduleSave();}
   }
@@ -847,15 +957,16 @@
     if(target.matches('[data-converter-input]')){converter.input=target.value;updateConversion('from');return;}
     if(target.matches('[data-converter-output]')){converter.output=target.value;updateConversion('to');return;}
     if(target.matches('[data-manual-rate]')){converter.manualRate=target.value.slice(0,32);updateConversion('from');return;}
+    if(target.matches('[data-currency-search]')){var side=target.dataset.currencySearch==='to'?'to':'from';currencySearches[side]=target.value.slice(0,80);updateConverterUnits();var select=root.querySelector('[data-converter-'+side+']');if(select)select.value=converter[side];return;}
   }
 
   function handleChange(event){
     if(!root)return;var target=event.target;
     if(target.matches('[data-calc-history-select]')){var id=target.dataset.calcHistorySelect;if(target.checked)historySelection.add(id);else historySelection.delete(id);renderHistory();return;}
     if(target.matches('[data-calc-setting]')){var key=target.dataset.calcSetting,value=target.type==='checkbox'?target.checked:target.value;if(key==='precision'||key==='scientificThreshold'||key==='historyLimit')value=Number(value);settings[key]=value;if(key==='language'&&!LANGUAGES[value])settings.language='en';if(key==='historyLimit'){settings.historyLimit=Math.max(1,Math.min(5000,settings.historyLimit));calculationHistory=calculationHistory.slice(0,settings.historyLimit);}if(key==='notesEnabled'&&!settings.notesEnabled&&activePanel==='notes')activePanel='basic';currentError='';render();scheduleSave();return;}
-    if(target.matches('[data-converter-type]')){converter.type=UNIT_GROUPS[target.value]?target.value:'length';var defaults=UNIT_DEFAULTS[converter.type];converter.from=defaults[0];converter.to=defaults[1];converter.input='1';converter.output='';converter.manualRate='';updateConverterUnits();updateConversion('from');scheduleSave();return;}
-    if(target.matches('[data-converter-from]')){converter.from=target.value;converter.manualRate='';updateConversion('from');scheduleSave();return;}
-    if(target.matches('[data-converter-to]')){converter.to=target.value;converter.manualRate='';updateConversion('from');scheduleSave();return;}
+    if(target.matches('[data-converter-type]')){converter.type=UNIT_GROUPS[target.value]?target.value:'length';var defaults=UNIT_DEFAULTS[converter.type];converter.from=defaults[0];converter.to=defaults[1];converter.input='1';converter.output='';converter.manualRate='';currencySearches={from:'',to:''};updateConverterUnits();updateConversion('from');scheduleSave();if(converter.type==='money')void refreshCurrencyRate(false);return;}
+    if(target.matches('[data-converter-from]')){converter.from=target.value;converter.manualRate='';currencySearches.from='';var searchFrom=root.querySelector('[data-currency-search="from"]');if(searchFrom)searchFrom.value='';updateConversion('from');scheduleSave();return;}
+    if(target.matches('[data-converter-to]')){converter.to=target.value;converter.manualRate='';currencySearches.to='';var searchTo=root.querySelector('[data-currency-search="to"]');if(searchTo)searchTo.value='';updateConversion('from');scheduleSave();return;}
   }
 
   function isEditable(target) {
@@ -882,6 +993,7 @@
     bridge=services||null;
     var workspaceId=bridge&&bridge.workspaceId!=null?String(bridge.workspaceId):'default';
     if(workspaceId!==loadedWorkspaceId){restorePreferences(bridge&&typeof bridge.readPreferences==='function'?bridge.readPreferences():{});loadedWorkspaceId=workspaceId;}
+    currencySearches={from:'',to:''};
     var container = document.createElement('div');
     container.className = 'scientific-calculator';
     container.innerHTML = buildMarkup();
@@ -891,11 +1003,14 @@
     root.addEventListener('input',handleInput);
     root.addEventListener('change',handleChange);
     render();
+    if(converter.type==='money')void refreshCurrencyRate(false);
     return root;
   }
 
   function unmount() {
     if (!root) return;
+    if(currencyRefreshTimer){window.clearTimeout(currencyRefreshTimer);currencyRefreshTimer=0;}
+    if(currencyAbortController){currencyAbortController.abort();currencyAbortController=null;currencyRequest=null;}
     if(saveTimer){window.clearTimeout(saveTimer);saveTimer=0;void persistSnapshot();}
     root.replaceChildren();
     root = null;
