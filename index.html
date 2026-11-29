@@ -58,9 +58,9 @@
     <main class="main-shell">
       <header class="topbar">
         <button id="mobileMenu" class="icon-button mobile-menu" title="Open navigation" aria-label="Open navigation"><span data-icon="menu"></span></button>
-        <div class="breadcrumbs"><span class="crumb-muted" id="breadcrumbParent">Overview</span><span class="crumb-slash">/</span><strong id="pageLabel">Home</strong><span class="crumb-detail hidden" id="breadcrumbDetailWrap"><span class="crumb-slash">/</span><span id="breadcrumbDetail"></span></span></div>
+        <nav class="breadcrumbs" id="breadcrumbs" aria-label="Breadcrumb"></nav>
         <div class="top-actions">
-          <label class="global-search"><span data-icon="search"></span><input id="globalSearch" type="search" placeholder="Search your workspace" autocomplete="off"><kbd>⌘ K</kbd></label>
+          <label class="global-search"><span data-icon="search"></span><input id="globalSearch" type="search" placeholder="Search your workspace" autocomplete="off"><kbd id="workspaceSearchShortcut">Ctrl + K</kbd></label>
           <button class="live-time-pill" data-nav="time" aria-label="Open Time section"><span class="live-time-icon" data-icon="clock"></span><span class="live-time-value" id="globalCurrentTime">--:--:--</span><small id="globalCurrentDate">Today</small></button>
           <button id="notificationButton" class="icon-button notification-button" title="Notifications" aria-label="Notifications"><span data-icon="bell"></span><i id="notificationDot" class="notification-dot hidden"></i></button>
           <button id="installApp" class="button button-quiet install-app-button"><span data-icon="download"></span><span>Install app</span></button>
@@ -243,7 +243,7 @@
             <article><span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-badge-check"></use></svg></span><div><strong>Verified 100/100 generation</strong><small>Each accepted result passes through the shared analyzer.</small></div></article>
             <article><span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-palette"></use></svg></span><div><strong>Fifteen coordinated themes</strong><small>Five new palettes join the tuned light, dark, and high-contrast options.</small></div></article>
             <article><span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-flask-conical"></use></svg></span><div><strong>Password Analysis Lab</strong><small>Explore length, character pools, patterns, origin assumptions, and rates with fictional examples.</small></div></article>
-            <article><span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-search"></use></svg></span><div><strong>Quick navigation</strong><small>Use Ctrl+Alt+K to find a tool or section from anywhere.</small></div></article>
+            <article><span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-search"></use></svg></span><div><strong>Quick navigation</strong><small id="pageSearchShortcutHelp">Use Ctrl + Alt + K to find a tool or section from anywhere.</small></div></article>
             <article><span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-chart-line"></use></svg></span><div><strong>Generator pool meter</strong><small>See the configured unique-character count and theoretical entropy ceiling.</small></div></article>
             <article><span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-radar"></use></svg></span><div><strong>Pattern Spotter challenge</strong><small>Learn to recognize predictable choices using fixed fictional samples.</small></div></article>
             <article><span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icon-gauge"></use></svg></span><div><strong>Score ceiling coach</strong><small>Get actionable guidance when settings cannot reach 100/100.</small></div></article>

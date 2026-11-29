@@ -1612,3 +1612,80 @@ body.stopwatch-expanded-mode #app #timeStopwatchPanel .stopwatch-controls{
 .dashboard-page-search-hint{grid-column:2;color:var(--ink-3);font-size:9px;text-align:right;}
 @media(max-width:700px){.dashboard-page-search{grid-template-columns:minmax(0,1fr);gap:10px;margin-bottom:12px;padding:13px;}.dashboard-page-search-hint{grid-column:1;text-align:left;}.dashboard-page-search-field{width:100%;}.dashboard-page-search-field .button{min-width:88px;}}
 @media(max-width:380px){.dashboard-page-search-copy p{max-width:230px;}.dashboard-page-search-field{gap:5px;}.dashboard-page-search-field .button{min-width:74px;padding-inline:8px;}}
+
+/* Fast month and year navigation in the shared NEXUS date chooser */
+.nexus-date-head>.nexus-date-heading{display:flex;width:auto;min-width:0;align-items:center;justify-content:center;gap:7px;padding:0 8px;border-color:transparent;background:transparent;color:var(--ink);font:700 13px var(--font);white-space:nowrap}
+.nexus-date-head>.nexus-date-heading:hover{border-color:var(--line);background:var(--surface-2)}
+.nexus-date-heading span{color:var(--ink-3);font-size:14px;transition:transform .15s}
+.nexus-date-heading[aria-expanded=true] span{transform:rotate(180deg)}
+.nexus-date-head>button:disabled{opacity:.38;cursor:not-allowed}
+.nexus-date-select-tabs{display:flex;gap:3px;margin:0 0 11px;padding:3px;border:1px solid var(--line);border-radius:11px;background:var(--surface-2)}
+.nexus-date-select-tabs button{flex:1;min-height:30px;padding:4px 8px;border:0;border-radius:8px;background:transparent;color:var(--ink-2);font:650 10px var(--font)}
+.nexus-date-select-tabs button[aria-selected=true]{background:var(--accent-soft);color:var(--accent);box-shadow:0 1px 3px #0002}
+.nexus-date-select-tabs button:hover{color:var(--accent)}
+.nexus-date-select-tabs button:focus-visible,.nexus-date-choice:focus-visible{outline:2px solid color-mix(in srgb,var(--accent) 72%,transparent);outline-offset:1px}
+.nexus-date-selector-panel[hidden]{display:none}
+.nexus-date-select-grid{display:grid;gap:7px;padding:3px 1px 7px}
+.nexus-date-select-months{grid-template-columns:repeat(3,minmax(0,1fr))}
+.nexus-date-select-years{grid-template-columns:repeat(4,minmax(0,1fr))}
+.nexus-date-choice{min-width:0;min-height:37px;padding:5px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);color:var(--ink-2);font:650 11px var(--font);font-variant-numeric:tabular-nums;transition:background .14s,border-color .14s,color .14s}
+.nexus-date-choice:hover:not(:disabled){border-color:color-mix(in srgb,var(--accent) 48%,var(--line));background:color-mix(in srgb,var(--accent-soft) 55%,var(--surface-2));color:var(--accent)}
+.nexus-date-choice.is-selected{border-color:color-mix(in srgb,var(--accent) 58%,var(--line));background:var(--accent-soft);color:var(--accent)}
+.nexus-date-choice:disabled{opacity:.38;cursor:not-allowed}
+@media(max-width:360px){.nexus-date-select-grid{gap:5px}.nexus-date-choice{min-height:34px;padding-inline:3px}.nexus-date-head{gap:4px}}
+.crumb-link,.crumb-parent,.crumb-current{display:inline-flex;align-items:center;min-width:0;max-width:32vw;font:inherit;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crumb-link{padding:4px 6px;margin:-4px -6px;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--ink-2);cursor:pointer;transition:background .14s,border-color .14s,color .14s}
+.crumb-link:hover{background:var(--surface-2);border-color:var(--line);color:var(--accent)}
+.crumb-link:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.crumb-parent{color:var(--ink-3)}
+.crumb-current{color:var(--ink);font-weight:650}
+.calendar-observances-control{position:relative;display:inline-flex;flex:none}
+.calendar-observances-control>summary{list-style:none;cursor:pointer}
+.calendar-observances-control>summary::-webkit-details-marker{display:none}
+.calendar-observances-control[open]{z-index:12}
+.calendar-observances-panel{position:absolute;right:0;top:calc(100% + 7px);z-index:20;width:min(360px,calc(100vw - 32px));max-height:min(70vh,480px);overflow:auto;padding:13px;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:var(--shadow)}
+.calendar-observances-panel label{font-size:11px;font-weight:650;color:var(--ink-2)}
+.calendar-observances-panel .input-control{margin:5px 0 11px}
+.calendar-observance-categories{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px}
+.calendar-observance-categories label{display:flex;align-items:center;gap:7px;min-width:0;padding:7px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);font-size:10px;line-height:1.3;cursor:pointer}
+.calendar-observance-categories input{accent-color:var(--accent)}
+.calendar-event.holiday-international{border-style:dashed}
+.calendar-event.holiday-commercial{background:color-mix(in srgb,var(--accent) 78%,#e3a53e)}
+@media(max-width:760px){.crumb-link,.crumb-parent,.crumb-current{max-width:40vw}.calendar-observances-panel{left:auto;right:0}.calendar-observance-categories{grid-template-columns:1fr}}
+
+/* NEXUS time input: keep the native form value, replace only its browser UI. */
+.nexus-time-control{position:relative;display:inline-flex;align-items:center;width:100%;min-width:0}
+.nexus-time-native{position:absolute!important;width:1px!important;height:1px!important;margin:0!important;padding:0!important;overflow:hidden!important;opacity:0!important;pointer-events:none!important}
+.nexus-time-trigger{box-sizing:border-box;display:inline-flex;align-items:center;gap:10px;width:100%;min-width:0;min-height:40px;padding:8px 11px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--ink);font:600 12px/1.25 var(--font);text-align:left;cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s}
+.nexus-time-trigger:hover:not(:disabled){border-color:color-mix(in srgb,var(--accent) 55%,var(--line));background:color-mix(in srgb,var(--accent-soft) 38%,var(--surface-2))}
+.nexus-time-trigger:focus-visible{outline:2px solid color-mix(in srgb,var(--accent) 70%,transparent);outline-offset:2px}
+.nexus-time-trigger:disabled{opacity:.5;cursor:not-allowed}
+.nexus-time-icon{display:grid;flex:none;width:20px;height:20px;place-items:center;color:var(--accent)}
+.nexus-time-icon svg{width:18px;height:18px}
+.nexus-time-value{flex:1;min-width:0;overflow:hidden;color:var(--ink);text-overflow:ellipsis;white-space:nowrap}
+.nexus-time-chevron{color:var(--ink-3);font-size:16px}
+.nexus-time-popover{position:fixed;z-index:10000;box-sizing:border-box;padding:13px;border:1px solid color-mix(in srgb,var(--accent) 28%,var(--line));border-radius:16px;background:color-mix(in srgb,var(--surface) 97%,var(--bg));color:var(--ink);box-shadow:0 20px 58px #0005;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);font:12px/1.4 var(--font)}
+.nexus-time-popover.hidden{display:none!important}
+.nexus-time-head{display:flex;align-items:center;gap:9px;margin-bottom:13px}
+.nexus-time-head .nexus-time-icon{width:28px;height:28px;border-radius:9px;background:var(--accent-soft)}
+.nexus-time-head>div{display:grid;gap:2px;flex:1;min-width:0}
+.nexus-time-head strong{font-size:13px}
+.nexus-time-head small{overflow:hidden;color:var(--ink-3);font-size:9px;text-overflow:ellipsis;white-space:nowrap}
+.nexus-time-head>button{display:grid;flex:none;width:30px;height:30px;place-items:center;border:1px solid var(--line);border-radius:9px;background:var(--surface-2);color:var(--ink-2);font-size:18px;cursor:pointer}
+.nexus-time-display{display:flex;align-items:center;justify-content:center;gap:8px;padding:12px 9px;border:1px solid var(--line);border-radius:13px;background:var(--surface-2)}
+.nexus-time-display>b{align-self:center;margin-top:12px;color:var(--ink-3);font:700 20px ui-monospace,SFMono-Regular,Consolas,monospace}
+.nexus-time-unit{display:grid;grid-template-rows:auto 32px 43px 32px;justify-items:center;gap:5px;min-width:66px}
+.nexus-time-unit>span{color:var(--ink-3);font-size:9px;font-weight:750;text-transform:uppercase;letter-spacing:.07em}
+.nexus-time-unit>button{width:34px;height:30px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink-2);font:700 16px var(--font);cursor:pointer}
+.nexus-time-unit>button:hover,.nexus-time-head>button:hover{border-color:var(--accent);color:var(--accent)}
+.nexus-time-unit>output{display:grid;min-width:60px;place-items:center;color:var(--ink);font:700 29px/1 ui-monospace,SFMono-Regular,Consolas,monospace;font-variant-numeric:tabular-nums}
+.nexus-time-meridiem{display:grid;gap:5px;padding-top:14px}
+.nexus-time-meridiem>button,.nexus-time-presets>button{min-height:28px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink-2);font:650 9px var(--font);cursor:pointer}
+.nexus-time-meridiem>button[aria-pressed="true"],.nexus-time-presets>button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.nexus-time-presets{display:flex;align-items:center;gap:6px;margin-top:10px}
+.nexus-time-presets>button{flex:1}
+.nexus-time-presets>button:last-child{border-color:color-mix(in srgb,var(--accent) 38%,var(--line));color:var(--accent)}
+.nexus-time-foot{display:flex;align-items:center;gap:6px;margin-top:11px}
+.nexus-time-summary{flex:1;min-width:0;color:var(--ink-2);font:650 11px ui-monospace,SFMono-Regular,Consolas,monospace;text-align:center}
+.nexus-time-foot .button{min-height:32px;border-radius:9px;font-size:10px}
+@media(max-width:420px){.nexus-time-popover{padding:10px;border-radius:14px}.nexus-time-display{gap:5px;padding:10px 5px}.nexus-time-unit{min-width:58px}.nexus-time-unit>output{min-width:52px;font-size:25px}.nexus-time-presets{gap:4px}.nexus-time-presets>button{padding-inline:5px}}
