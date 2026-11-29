@@ -1,0 +1,3 @@
+# Local-only updater and support files; never include them in the NEXUS repository.
+/Do Not Run This/
+/NEXUS-Web-Updater.ps1
