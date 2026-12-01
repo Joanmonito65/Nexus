@@ -18,7 +18,8 @@
 <body>
   <div id="app" class="app-shell">
     <aside id="sidebar" class="sidebar">
-<a class="brand" href="#home" aria-label="NEXUS Web home"><span class="brand-mark">N</span><span class="brand-name">NEXUS</span><span class="edition">WEB</span></a>
+<a class="brand" href="#home" data-dashboard-drag-handle aria-label="NEXUS Web home; drag this header to move the dashboard" title="Click for Home, or drag the NEXUS header to move the dashboard"><span class="brand-mark">N</span><span class="brand-name">NEXUS</span><span class="edition">WEB</span></a>
+      <div class="dashboard-resize-handle" data-dashboard-resize-handle role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize dashboard navigation" title="Drag this edge to resize navigation. Arrow keys also resize it."></div>
       <button class="workspace-switch" data-action="workspace-switch" aria-label="Switch workspace"><span class="workspace-avatar" id="workspaceAvatar">N</span><span class="workspace-label"><strong id="workspaceName">My Workspace</strong><small>Private · on this device</small></span><span class="chevron">⌄</span></button>
       <nav id="navigation" class="navigation" aria-label="Main navigation">
         <div class="nav-section">Overview</div>
@@ -58,14 +59,14 @@
     <main class="main-shell">
       <header class="topbar">
         <button id="mobileMenu" class="icon-button mobile-menu" title="Open navigation" aria-label="Open navigation"><span data-icon="menu"></span></button>
-        <nav class="breadcrumbs" id="breadcrumbs" aria-label="Breadcrumb"></nav>
+        <nav class="breadcrumbs" id="breadcrumbs" data-topnav-item="breadcrumbs" aria-label="Breadcrumb"></nav>
         <div class="top-actions">
-          <label class="global-search"><span data-icon="search"></span><input id="globalSearch" type="search" placeholder="Search your workspace" autocomplete="off"><kbd id="workspaceSearchShortcut">Ctrl + K</kbd></label>
-          <button class="live-time-pill" data-nav="time" aria-label="Open Time section"><span class="live-time-icon" data-icon="clock"></span><span class="live-time-value" id="globalCurrentTime">--:--:--</span><small id="globalCurrentDate">Today</small></button>
-          <button id="notificationButton" class="icon-button notification-button" title="Notifications" aria-label="Notifications"><span data-icon="bell"></span><i id="notificationDot" class="notification-dot hidden"></i></button>
-          <button id="installApp" class="button button-quiet install-app-button"><span data-icon="download"></span><span>Install app</span></button>
-          <button id="quickAdd" class="button button-primary"><span data-icon="plus"></span><span>New</span></button>
-          <button id="profileButton" class="profile-button" title="Workspace settings">N</button>
+          <label class="global-search" data-topnav-item="search"><span data-icon="search"></span><input id="globalSearch" type="search" placeholder="Search your workspace" autocomplete="off"><kbd id="workspaceSearchShortcut">Ctrl + K</kbd></label>
+          <button class="live-time-pill" data-topnav-item="time" data-nav="time" aria-label="Open Time section"><span class="live-time-icon" data-icon="clock"></span><span class="live-time-value" id="globalCurrentTime">--:--:--</span><small id="globalCurrentDate">Today</small></button>
+          <button id="notificationButton" data-topnav-item="notifications" class="icon-button notification-button" title="Notifications" aria-label="Notifications"><span data-icon="bell"></span><i id="notificationDot" class="notification-dot hidden"></i></button>
+          <button id="installApp" data-topnav-item="install" class="button button-quiet install-app-button" title="Install NEXUS or view installation instructions" aria-label="Install NEXUS or view installation instructions"><span data-icon="download"></span><span>Install app</span></button>
+          <button id="quickAdd" data-topnav-item="new" class="button button-primary"><span data-icon="plus"></span><span>New</span></button>
+          <button id="profileButton" data-topnav-item="profile" class="profile-button" title="Workspace settings">N</button>
         </div>
       </header>
       <div id="privacyNotice" class="privacy-notice"><span class="notice-icon" data-icon="shield"></span><span><strong>Your workspace lives in this browser.</strong> Clearing this site’s data can erase it. Make a backup regularly.</span><button id="noticeBackup" class="text-button">Back up now <span data-icon="arrow-right"></span></button><button id="dismissNotice" class="icon-button subtle" aria-label="Dismiss notice"><span data-icon="x"></span></button></div>
