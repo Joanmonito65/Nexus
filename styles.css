@@ -1690,3 +1690,22 @@ body.stopwatch-expanded-mode #app #timeStopwatchPanel .stopwatch-controls{
 .nexus-time-summary{flex:1;min-width:0;color:var(--ink-2);font:650 11px ui-monospace,SFMono-Regular,Consolas,monospace;text-align:center}
 .nexus-time-foot .button{min-height:32px;border-radius:9px;font-size:10px}
 @media(max-width:420px){.nexus-time-popover{padding:10px;border-radius:14px}.nexus-time-display{gap:5px;padding:10px 5px}.nexus-time-unit{min-width:58px}.nexus-time-unit>output{min-width:52px;font-size:25px}.nexus-time-presets{gap:4px}.nexus-time-presets>button{padding-inline:5px}}
+
+
+/* Unified full-screen editor chrome: controls live beside each editor title. */
+.editor-modal .modal-head,.editor-modal .modal-foot{display:none!important}
+.editor-modal .modal-body{padding:12px clamp(10px,2vw,24px) calc(14px + env(safe-area-inset-bottom));gap:9px}
+.editor-name-row{align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:8px 12px;width:100%;max-width:none;margin:0}
+.editor-name-row .form-field{flex:1 1 250px;width:auto;min-width:min(220px,100%);margin:0}
+.editor-name-row .save-indicator{padding:4px 0;white-space:nowrap}
+.editor-primary-actions{display:flex;align-items:center;justify-content:flex-end;flex:0 1 auto;gap:6px;min-width:0;flex-wrap:wrap}
+.editor-primary-actions .button{min-height:34px}
+.editor-primary-actions .icon-button{width:36px;height:36px;flex:none}
+.editor-inline-close{border:1px solid var(--line);background:var(--surface-2);color:var(--ink-2)}
+.editor-inline-close:hover{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+.editor-toolbar,.presentation-top-toolbar,.presentation-stage,.pro-sheet-editor,.drawing-toolbar{max-width:100%}
+.pro-sheet-head{flex-wrap:wrap}
+.pro-sheet-head .editor-primary-actions{margin-left:auto}
+.drawing-studio{height:auto;flex:1}
+.drawing-name-row{flex:none}
+@media(max-width:760px){.editor-modal .modal-body{padding:8px 8px calc(12px + env(safe-area-inset-bottom));gap:8px}.editor-name-row{align-items:stretch;gap:6px}.editor-name-row .form-field{flex:1 1 100%;min-width:0}.editor-name-row .save-indicator{padding:0}.editor-primary-actions{justify-content:flex-start;flex:1 1 100%;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:thin;padding:2px 0}.editor-primary-actions>*{flex:none}.editor-primary-actions .button{min-height:40px}.editor-primary-actions .icon-button{width:40px;height:40px}.pro-sheet-head .editor-primary-actions{margin-left:0}.drawing-name-row .editor-primary-actions{flex:1 1 100%}}

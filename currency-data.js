@@ -1,6 +1,7 @@
-/* ISO 4217 currency codes from SIX List One, retrieved 2026-11-29:
+/* Current ISO 4217 currency entries (non-fund entries with a defined minor unit) from SIX List One, retrieved 2026-11-30:
    https://www.six-group.com/en/products-services/financial-information/market-reference-data/data-standards.html
-   Fund codes, precious-metal and bond-market units, XTS, and XXX are omitted. */
+   Fund-only entries, metal/bond codes, and reserved testing/no-currency codes are omitted.
+   Provider gaps remain selectable and can use the local manual-rate field. */
 (function () {
   'use strict';
   var currencies = [    ["AED", "UAE Dirham"],
@@ -152,11 +153,8 @@
     ["XAF", "CFA Franc BEAC"],
     ["XCD", "East Caribbean Dollar"],
     ["XCG", "Caribbean Guilder"],
-    ["XDR", "SDR (Special Drawing Right)"],
     ["XOF", "CFA Franc BCEAO"],
     ["XPF", "CFP Franc"],
-    ["XSU", "Sucre"],
-    ["XUA", "ADB Unit of Account"],
     ["YER", "Yemeni Rial"],
     ["ZAR", "Rand"],
     ["ZMW", "Zambian Kwacha"],

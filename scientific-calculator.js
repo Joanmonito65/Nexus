@@ -701,7 +701,7 @@
     }
     var group=UNIT_GROUPS[type];if(!group)throw new Error('Choose a supported conversion category.');
     if(type==='money'){
-      var rate=conversionRate(from,to);if(!rate)throw new Error('No public quote is cached for this currency pair. Enter a manual rate to convert it locally.');
+      var rate=conversionRate(from,to);if(!rate){var missing=currencySnapshot?[from,to].filter(function(code){return !Number.isFinite(Number(currencySnapshot.rates[code]));}):[];if(missing.length)throw new Error('The last successful public rate table has no quote for '+missing.join(', ')+'. Enter a manual rate to convert this ISO currency code locally.');throw new Error('No public exchange quote is available for this pair. Refresh rates or enter a manual rate to convert it locally.');}
       return{value:value*rate.rate,rate:rate};
     }
     var fromUnit=group.units.find(function(unit){return unit[0]===from;}),toUnit=group.units.find(function(unit){return unit[0]===to;});
