@@ -37,3 +37,24 @@
 .reminder-row{gap:10px}.reminder-row .row-main small{line-height:1.5}.type-pill.danger{background:var(--red-soft);color:var(--red)}
 @media(max-width:900px){.drawing-workspace{grid-template-columns:180px minmax(0,1fr)}.drawing-layer{flex-wrap:wrap}.drawing-template-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.drawing-workspace{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}.drawing-canvas-scroll{min-height:36vh;padding:8px}.drawing-layers{max-height:24vh}.drawing-toolbar{flex-wrap:nowrap;overflow:auto;max-width:100%;scrollbar-width:thin}.drawing-toolbar>*{flex:none}.drawing-size-control input[type=range]{width:65px}.drawing-template-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.drawing-template-card{min-height:92px;padding:11px}.reminder-row{align-items:flex-start;flex-wrap:wrap}.reminder-row .row-main{min-width:calc(100% - 44px)}.reminder-row .row-actions{width:100%;justify-content:flex-end}.drawing-studio{min-height:72vh}}
+
+/* Drawing text gets the same anchored, theme-aware selection bubble as slide text. */
+.drawing-text-toolbar-panel.presentation-text-toolbar-floating{z-index:10001;width:max-content;max-width:calc(100vw - 16px);padding:5px;border-radius:12px}
+.drawing-text-toolbar-floating .presentation-text-toolbar{display:flex;align-items:center;flex-wrap:nowrap;gap:5px;max-width:calc(100vw - 28px)}
+.drawing-text-toolbar-floating .presentation-text-font-control .nexus-select{width:118px;min-width:94px;max-width:132px}
+.drawing-text-toolbar-floating .presentation-text-font-control .nexus-select-trigger{height:28px;min-height:28px;padding:0 7px;border:0;background:transparent;font-size:10px}
+.drawing-bubble-size,.drawing-bubble-color,.drawing-bubble-align{display:flex!important;align-items:center;gap:5px!important;min-height:31px;padding:0 6px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2);color:var(--ink-2);font-size:10px;font-weight:650;white-space:nowrap}
+.drawing-bubble-size input{width:56px;height:26px;min-height:26px;padding:0 5px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink)}
+.drawing-bubble-color input{width:27px;height:24px;padding:1px;border:1px solid var(--line);border-radius:6px;background:var(--surface);cursor:pointer}
+.drawing-bubble-align select{height:27px;min-height:27px;max-width:83px;padding:0 6px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);font-size:10px}
+#drawingCanvas .drawing-text-resize-handle{filter:drop-shadow(0 1px 3px #0006);touch-action:none;transition:transform .12s,fill .12s;transform-box:fill-box;transform-origin:center}
+#drawingCanvas .drawing-text-resize-handle:hover,#drawingCanvas .drawing-text-resize-handle:focus{fill:var(--accent);transform:scale(1.18)}
+@media(max-width:560px){.drawing-text-toolbar-panel.presentation-text-toolbar-floating{max-width:calc(100vw - 12px);padding:4px}.drawing-text-toolbar-floating .presentation-text-toolbar{gap:3px;max-width:calc(100vw - 20px)}.drawing-text-toolbar-floating .presentation-text-font-control .nexus-select{width:100px;min-width:86px;max-width:100px}.drawing-bubble-size,.drawing-bubble-color,.drawing-bubble-align{gap:3px!important;padding:0 4px}.drawing-bubble-size input{width:47px}.drawing-bubble-align select{max-width:70px}}
+.drawing-bubble-content{display:flex!important;min-width:0;flex:1 1 110px;max-width:170px}
+.drawing-bubble-content input{width:100%;height:27px;min-height:27px;padding:0 7px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);font-size:10px}
+@media(max-width:560px){.drawing-bubble-content{flex-basis:64px;max-width:90px}.drawing-bubble-content input{padding-inline:5px}}
+.drawing-bubble-size{width:64px;padding-inline:4px}
+.drawing-bubble-color{width:37px;justify-content:center;padding:0 3px}
+.drawing-bubble-align{width:78px;padding-inline:4px}
+.drawing-bubble-align select{width:100%;max-width:none}
+@media(max-width:560px){.drawing-text-toolbar-floating .presentation-text-font-control .nexus-select{width:76px;min-width:70px;max-width:76px}.drawing-bubble-size{width:48px}.drawing-bubble-size input{width:100%}.drawing-bubble-color{width:32px}.drawing-bubble-color input{width:24px}.drawing-bubble-align{width:58px}.drawing-bubble-align select{padding-inline:4px;font-size:9px}}

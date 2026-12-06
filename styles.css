@@ -1966,7 +1966,7 @@ input[type="range"]:disabled{cursor:not-allowed;opacity:.5;}
 .nexus-horizontal-toolbar::-webkit-scrollbar,.presentation-primary-toolbar::-webkit-scrollbar,.doc-toolbar::-webkit-scrollbar,.pro-sheet-tools::-webkit-scrollbar,.time-tabs::-webkit-scrollbar,.stopwatch-controls::-webkit-scrollbar,.stopwatch-tabs-list::-webkit-scrollbar,.nexus-select-filter::-webkit-scrollbar,.nexus-color-tabs::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
 
 /* Contextual slide formatting bubble and tactile text-box resize handles. */
-.presentation-text-toolbar-panel.presentation-text-toolbar-floating{position:fixed!important;inset:auto!important;z-index:500!important;width:max-content;max-width:calc(100vw - 16px);padding:7px;border:1px solid var(--line);border-radius:13px;background:color-mix(in srgb,var(--surface) 94%,transparent);box-shadow:0 12px 34px #0004;backdrop-filter:blur(14px);pointer-events:auto}
+.presentation-text-toolbar-panel.presentation-text-toolbar-floating{position:fixed!important;inset:auto;z-index:500!important;width:max-content;max-width:calc(100vw - 16px);padding:7px;border:1px solid var(--line);border-radius:13px;background:color-mix(in srgb,var(--surface) 94%,transparent);box-shadow:0 12px 34px #0004;backdrop-filter:blur(14px);pointer-events:auto}
 .presentation-text-toolbar-panel.presentation-text-toolbar-floating .presentation-text-toolbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:calc(100vw - 30px)}
 .presentation-text-toolbar-panel.presentation-text-toolbar-floating .nexus-select{min-width:104px;max-width:min(190px,44vw)}
 .presentation-text-toolbar-panel.presentation-text-toolbar-floating .nexus-select-trigger{min-height:31px;padding-inline:9px}
@@ -2027,3 +2027,11 @@ input[type="range"]:disabled{cursor:not-allowed;opacity:.5;}
 }
 .presentation-top-toolbar.toolbar-overflow-right::after{content:"›";display:grid;place-items:center;color:var(--accent);font-size:19px;font-weight:800;background:linear-gradient(90deg,transparent,var(--surface) 78%)}
 .presentation-top-toolbar.toolbar-overflow-left::before{content:"‹";display:grid;place-items:center;color:var(--accent);font-size:19px;font-weight:800;background:linear-gradient(90deg,var(--surface) 22%,transparent)}
+/* Make all selected text-box corners visibly and comfortably resizable. */
+.slide-object-resize::after{inset:5px;border:2px solid var(--surface);background:var(--accent);box-shadow:0 1px 6px #0008}
+.slide-object-resize:hover::after,.slide-object-resize:focus-visible::after{transform:scale(1.22);background:var(--accent-2);border-color:var(--surface)}
+.slide-native-resize-layer{position:absolute;inset:0;z-index:9;pointer-events:none}
+.slide-native-resize-handle{position:absolute;z-index:1;display:grid;place-items:center;width:26px;height:26px;padding:0;border:0;border-radius:50%;background:transparent;pointer-events:auto;touch-action:none;transform:translate(-50%,-50%);cursor:nwse-resize}
+.slide-native-resize-handle::after{content:"";display:block;width:14px;height:14px;border:2px solid var(--surface);border-radius:50%;background:var(--accent);box-shadow:0 1px 6px #0008;transition:transform .12s,background .12s}
+.slide-native-resize-handle:hover::after,.slide-native-resize-handle:focus-visible::after{transform:scale(1.2);background:var(--accent-2)}
+@media(max-width:560px){.slide-native-resize-handle{width:30px;height:30px}.slide-native-resize-handle::after{width:15px;height:15px}}
