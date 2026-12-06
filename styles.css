@@ -1964,3 +1964,66 @@ input[type="range"]:disabled{cursor:not-allowed;opacity:.5;}
 *::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--accent) 68%,var(--line));background-clip:padding-box}
 .nexus-horizontal-toolbar,.presentation-primary-toolbar,.doc-toolbar,.pro-sheet-tools,.time-tabs,.stopwatch-controls,.stopwatch-tabs-list,.nexus-select-filter,.nexus-color-tabs{scrollbar-width:none!important}
 .nexus-horizontal-toolbar::-webkit-scrollbar,.presentation-primary-toolbar::-webkit-scrollbar,.doc-toolbar::-webkit-scrollbar,.pro-sheet-tools::-webkit-scrollbar,.time-tabs::-webkit-scrollbar,.stopwatch-controls::-webkit-scrollbar,.stopwatch-tabs-list::-webkit-scrollbar,.nexus-select-filter::-webkit-scrollbar,.nexus-color-tabs::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
+
+/* Contextual slide formatting bubble and tactile text-box resize handles. */
+.presentation-text-toolbar-panel.presentation-text-toolbar-floating{position:fixed!important;inset:auto!important;z-index:500!important;width:max-content;max-width:calc(100vw - 16px);padding:7px;border:1px solid var(--line);border-radius:13px;background:color-mix(in srgb,var(--surface) 94%,transparent);box-shadow:0 12px 34px #0004;backdrop-filter:blur(14px);pointer-events:auto}
+.presentation-text-toolbar-panel.presentation-text-toolbar-floating .presentation-text-toolbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:calc(100vw - 30px)}
+.presentation-text-toolbar-panel.presentation-text-toolbar-floating .nexus-select{min-width:104px;max-width:min(190px,44vw)}
+.presentation-text-toolbar-panel.presentation-text-toolbar-floating .nexus-select-trigger{min-height:31px;padding-inline:9px}
+.slide-object-resize{inset:auto;display:grid;width:20px;height:20px;padding:0;border:0;border-radius:50%;background:transparent;box-shadow:none;opacity:0;cursor:nwse-resize;touch-action:none;z-index:5}
+.slide-object-resize::after{content:"";position:absolute;inset:5px;border:1px solid var(--accent);border-radius:50%;background:var(--surface);box-shadow:0 1px 5px #0005;transition:transform .12s,background .12s}
+.slide-object-resize:hover::after,.slide-object-resize:focus-visible::after{transform:scale(1.28);background:var(--accent)}
+.slide-object.is-selected .slide-object-resize,.slide-object:hover .slide-object-resize,.slide-object-resize:focus-visible{opacity:1}
+.slide-object-resize-nw{left:-10px;top:-10px;cursor:nwse-resize}.slide-object-resize-n{left:50%;top:-10px;transform:translateX(-50%);cursor:ns-resize}.slide-object-resize-ne{right:-10px;top:-10px;cursor:nesw-resize}.slide-object-resize-e{right:-10px;top:50%;transform:translateY(-50%);cursor:ew-resize}.slide-object-resize-se{right:-10px;bottom:-10px;cursor:nwse-resize}.slide-object-resize-s{left:50%;bottom:-10px;transform:translateX(-50%);cursor:ns-resize}.slide-object-resize-sw{left:-10px;bottom:-10px;cursor:nesw-resize}.slide-object-resize-w{left:-10px;top:50%;transform:translateY(-50%);cursor:ew-resize}
+.presentation-text-toolbar-floating .presentation-text-toolbar .footer-note{flex:1 0 100%;margin:0;font-size:9px}
+@media(max-width:560px){.presentation-text-toolbar-panel.presentation-text-toolbar-floating{width:calc(100vw - 16px);max-width:calc(100vw - 16px);padding:6px}.presentation-text-toolbar-panel.presentation-text-toolbar-floating .presentation-text-toolbar{gap:5px}.presentation-text-toolbar-panel.presentation-text-toolbar-floating .presentation-tool-label{display:none}.presentation-text-toolbar-panel.presentation-text-toolbar-floating .nexus-select{min-width:95px;max-width:38vw}}
+
+.presentation-text-toolbar-floating .presentation-text-toolbar .footer-note{display:none}
+
+/* Compact Canva-style selected-text bubble with an on-demand overflow panel. */
+.presentation-text-toolbar-panel.presentation-text-toolbar-floating{width:max-content;max-width:calc(100vw - 16px);padding:4px;border-radius:12px}
+.presentation-text-toolbar-panel.presentation-text-toolbar-floating .presentation-text-toolbar{display:flex;align-items:center;justify-content:center;gap:3px;flex-wrap:nowrap;max-width:none}
+.presentation-text-toolbar-panel.presentation-text-toolbar-floating .presentation-text-toolbar>.button,.presentation-text-toolbar-panel.presentation-text-toolbar-floating .presentation-text-toolbar>.icon-button{flex:none;min-width:31px;width:31px;height:31px;min-height:31px;padding:0}
+.presentation-text-toolbar-panel.presentation-text-toolbar-floating .presentation-text-more-trigger{border-color:var(--line);background:var(--surface-2)}
+.presentation-text-toolbar-panel.presentation-text-toolbar-floating .presentation-text-more-menu{display:grid;grid-template-columns:minmax(145px,1.2fr) minmax(75px,.55fr) auto auto;align-items:end;gap:7px;margin-top:5px;padding:8px 4px 3px;border-top:1px solid var(--line)}
+.presentation-text-toolbar-panel.presentation-text-toolbar-floating .presentation-text-more-menu>label{display:grid;gap:4px;min-width:0;color:var(--ink-2);font-size:9px;font-weight:650}
+.presentation-text-toolbar-panel.presentation-text-toolbar-floating .presentation-text-more-menu .nexus-select{min-width:0;width:100%;max-width:200px}
+.presentation-text-toolbar-panel.presentation-text-toolbar-floating .presentation-text-more-menu .nexus-select-trigger{min-height:31px;padding-inline:8px}
+.presentation-text-toolbar-panel.presentation-text-toolbar-floating .presentation-text-more-menu .presentation-font-size{width:72px;min-height:31px;padding:0 7px}
+.presentation-text-toolbar-panel.presentation-text-toolbar-floating .presentation-text-color-label input{width:34px;height:31px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--surface);cursor:pointer}
+.presentation-text-align-options{grid-column:1/-1;display:flex;align-items:center;gap:3px;padding-top:6px;border-top:1px solid var(--line)}
+.presentation-text-align-options>span{margin-right:auto;color:var(--ink-2);font-size:9px;font-weight:650}
+.presentation-text-align-options .icon-button{width:30px;height:30px;border:1px solid var(--line);background:var(--surface-2)}
+.presentation-text-align-options .icon-button.active{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+@media(max-width:520px){.presentation-text-toolbar-panel.presentation-text-toolbar-floating{max-width:calc(100vw - 16px)}.presentation-text-toolbar-panel.presentation-text-toolbar-floating .presentation-text-more-menu{grid-template-columns:minmax(0,1fr) 72px auto auto;gap:5px}.presentation-text-toolbar-panel.presentation-text-toolbar-floating .presentation-text-more-menu .nexus-select{max-width:150px}}
+
+/* Presentation polish: clear horizontal overflow cues and a visible font picker in the selection bubble. */
+.presentation-primary-toolbar{gap:6px;padding:2px 3px;scroll-behavior:smooth;scroll-snap-type:x proximity;scroll-padding-inline:10px;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y}
+.presentation-primary-toolbar>*{scroll-snap-align:start}
+.presentation-top-toolbar.toolbar-overflow-right .presentation-primary-toolbar{padding-right:22px}
+.presentation-top-toolbar.toolbar-overflow-right::after,.presentation-top-toolbar.toolbar-overflow-left::before{content:"";position:absolute;z-index:4;top:7px;width:20px;height:36px;pointer-events:none;border-radius:6px}
+.presentation-top-toolbar.toolbar-overflow-right::after{right:7px;background:linear-gradient(90deg,transparent,var(--surface) 78%)}
+.presentation-top-toolbar.toolbar-overflow-left::before{left:7px;background:linear-gradient(90deg,var(--surface) 22%,transparent)}
+.presentation-text-toolbar-panel.presentation-text-toolbar-floating{z-index:10000;contain:layout style;transform:none}
+.presentation-text-font-control{display:flex!important;align-items:center;gap:4px!important;flex:0 1 auto;min-width:0;height:31px;padding:0 6px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2);color:var(--ink-2);font-size:10px;font-weight:750;white-space:nowrap}
+.presentation-text-font-control>span{color:var(--accent);letter-spacing:-.04em}
+.presentation-text-toolbar-panel.presentation-text-toolbar-floating .presentation-text-font-control .nexus-select{width:118px;min-width:92px;max-width:132px}
+.presentation-text-toolbar-panel.presentation-text-toolbar-floating .presentation-text-font-control .nexus-select-trigger{min-height:27px;height:27px;padding:0 7px;border:0;background:transparent;font-size:10px}
+.presentation-text-toolbar-panel.presentation-text-toolbar-floating .presentation-text-more-menu{grid-template-columns:minmax(72px,1fr) auto auto;gap:6px}
+.presentation-text-toolbar-panel.presentation-text-toolbar-floating .presentation-text-more-menu>label{grid-template-columns:1fr}
+.slide-object.slide-object-text>.slide-object-resize-n,.slide-object.slide-object-text>.slide-object-resize-e,.slide-object.slide-object-text>.slide-object-resize-s,.slide-object.slide-object-text>.slide-object-resize-w{display:none}
+.slide-object-move{top:50%;left:-13px;transform:translateY(-50%);border-radius:50%;cursor:move}
+.slide-object-resize{width:24px;height:24px;opacity:0;touch-action:none;z-index:6}
+.slide-object-resize::after{inset:7px;border:2px solid var(--accent);background:var(--surface);box-shadow:0 1px 6px #0006}
+.slide-object-resize:hover::after,.slide-object-resize:focus-visible::after{transform:scale(1.25);background:var(--accent);border-color:var(--surface)}
+.slide-object-resize-nw{left:-12px;top:-12px}.slide-object-resize-ne{right:-12px;top:-12px}.slide-object-resize-se{right:-12px;bottom:-12px}.slide-object-resize-sw{left:-12px;bottom:-12px}
+.slide-object.is-selected>.slide-object-resize{opacity:1}
+@media(max-width:560px){
+  .presentation-text-toolbar-panel.presentation-text-toolbar-floating{width:max-content;max-width:calc(100vw - 16px);padding:4px}
+  .presentation-text-toolbar-panel.presentation-text-toolbar-floating .presentation-text-font-control .nexus-select{width:104px;min-width:88px;max-width:104px}
+  .presentation-text-toolbar-panel.presentation-text-toolbar-floating .presentation-text-more-menu{grid-template-columns:minmax(70px,1fr) auto auto;gap:5px}
+  .slide-object-resize{width:28px;height:28px}
+  .slide-object-resize-nw{left:-14px;top:-14px}.slide-object-resize-ne{right:-14px;top:-14px}.slide-object-resize-se{right:-14px;bottom:-14px}.slide-object-resize-sw{left:-14px;bottom:-14px}
+}
+.presentation-top-toolbar.toolbar-overflow-right::after{content:"›";display:grid;place-items:center;color:var(--accent);font-size:19px;font-weight:800;background:linear-gradient(90deg,transparent,var(--surface) 78%)}
+.presentation-top-toolbar.toolbar-overflow-left::before{content:"‹";display:grid;place-items:center;color:var(--accent);font-size:19px;font-weight:800;background:linear-gradient(90deg,var(--surface) 22%,transparent)}
