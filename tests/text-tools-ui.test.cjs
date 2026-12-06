@@ -1,0 +1,131 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const core = require('../text-tools-core.js');
+
+const project = path.resolve(__dirname, '..');
+const loadUI = () => {
+  const listeners = new Map();
+  const document = {
+    addEventListener(type, listener) {
+      const entries = listeners.get(type) || [];
+      entries.push(listener);
+      listeners.set(type, entries);
+    },
+    querySelector() { return null; }
+  };
+  const localStorage = {getItem() { return null; }, setItem() {}};
+  const window = {NEXUSTextCore: core};
+  vm.runInNewContext(fs.readFileSync(path.join(project, 'text-tools.js'), 'utf8'), {
+    window, document, localStorage, Intl, TextEncoder, TextDecoder, Blob, URL,
+    navigator: {}, setTimeout, clearTimeout, console
+  });
+  return {window, listeners, document};
+};
+
+test('Text module attaches one delegated listener per event and exposes its route API', () => {
+  const {window, listeners} = loadUI();
+  assert.deepEqual([...listeners.keys()].sort(), ['change', 'click', 'dragleave', 'dragover', 'drop', 'input']);
+  for (const entries of listeners.values()) assert.equal(entries.length, 1);
+  assert.deepEqual({...window.NEXUSTextTools.getState()}, {tool: 'overview', modes: 37, pinned: 0});
+});
+
+test('directory and all fifteen tool screens render their expected controls', () => {
+  const {window, listeners, document} = loadUI();
+  const tools = ['counter', 'specific', 'encoding', 'transform', 'replace', 'unicode', 'compare', 'url', 'json', 'generator', 'markdown', 'markup', 'duplicates', 'template', 'delimited'];
+  let html = window.NEXUSTextTools.render();
+  assert.equal((html.match(/class="text-tool-card"/g) || []).length, tools.length);
+  for (const id of tools) {
+    window.NEXUSTextTools.open(id);
+    html = window.NEXUSTextTools.render();
+    assert.match(html, /class="text-tool-page"/);
+    assert.match(html, /data-text-open="overview"/);
+    assert.match(html, /id="nexusTextFile"/);
+    assert.ok(html.length > 500, `${id} screen should contain a full tool view`);
+  }
+  window.NEXUSTextTools.open('counter');
+  html = window.NEXUSTextTools.render();
+  assert.match(html, /id="nexusReadingWpm"/);
+  assert.match(html, /id="nexusSpeakingWpm"/);
+  window.NEXUSTextTools.open('specific');
+  assert.match(window.NEXUSTextTools.render(), /id="nexusSpecificOverlapping"/);
+  window.NEXUSTextTools.open('json');
+  assert.match(window.NEXUSTextTools.render(), /id="nexusJsonSortKeys"/);
+  window.NEXUSTextTools.open('delimited');
+  html = window.NEXUSTextTools.render();
+  assert.match(html, /CSV &amp; TSV Converter/);
+  assert.match(html, /id="nexusDelimitedFrom"/);
+  assert.match(html, /id="nexusDelimitedTo"/);
+  assert.match(html, /data-text-action="delimited-convert"/);
+  window.NEXUSTextTools.open('encoding');
+  html = window.NEXUSTextTools.render();
+  assert.equal((html.match(/<option value=/g) || []).length, 37);
+  assert.match(html, /URL-Safe Base64 \(alias\)/);
+  assert.match(html, /legacy “BinHex”/);
+  window.NEXUSTextTools.open('replace');
+  const wholeWord = {checked: true, disabled: false};
+  const regexOption = {checked: true};
+  const root = {querySelector(selector) { return selector === '#nexusReplaceWhole' ? wholeWord : selector === '#nexusReplaceRegex' ? regexOption : null; }};
+  document.querySelector = selector => selector === '#nexusTextSuite' ? root : null;
+  listeners.get('change')[0]({target: {id: 'nexusReplaceRegex', checked: true}});
+  html = window.NEXUSTextTools.render();
+  assert.match(html, /id="nexusReplaceWhole"[^>]*disabled/);
+  assert.match(html, /word boundaries/);
+});
+
+test('NEXUS route loads the Text module after its dependencies and precaches its assets', () => {
+  const index = fs.readFileSync(path.join(project, 'index.html'), 'utf8');
+  const app = fs.readFileSync(path.join(project, 'app.js'), 'utf8');
+  const worker = fs.readFileSync(path.join(project, 'sw.js'), 'utf8');
+  assert.ok(index.indexOf('text-tools-core.js') < index.indexOf('text-tools.js'));
+  assert.ok(index.indexOf('text-tools.js') < index.indexOf('app.js'));
+  assert.match(index, /data-nav="text"/);
+  assert.match(app, /\['text','Text','document'\]/);
+  assert.match(app, /text:\s*\(\)\s*=>\s*window\.NEXUSTextTools\?\.render\(\)/);
+  for (const asset of ['text-tools.css', 'text-tools-core.js', 'text-tools.js']) assert.ok(worker.includes(`'./${asset}'`));
+});
+
+test('delimited conversion runs through the delegated UI action and reports malformed data', () => {
+  const {window, listeners, document} = loadUI();
+  const classes = {};
+  const elements = {
+    '#nexusTextInput': {value:'name,note\r\nAda,"a,b"'},
+    '#nexusTextOutput': {value:''},
+    '#nexusDelimitedPreview': {innerHTML:''},
+    '#nexusTextStatus': {textContent:'',classList:{toggle(name,value){classes[name]=value;}}}
+  };
+  const root = {querySelector(selector) { return elements[selector] || null; }};
+  document.querySelector = selector => selector === '#nexusTextSuite' ? root : null;
+  window.NEXUSTextTools.open('delimited');
+  const button = {dataset:{textAction:'delimited-convert',textTool:'delimited'}};
+  const event = {target:{closest(selector){return selector==='[data-text-action]'?button:null;}},preventDefault(){}};
+  listeners.get('click')[0](event);
+  assert.equal(elements['#nexusTextOutput'].value,'name\tnote\r\nAda\ta,b');
+  assert.match(elements['#nexusDelimitedPreview'].innerHTML,/a,b/);
+  assert.match(elements['#nexusTextStatus'].textContent,/Converted 2 rows/);
+
+  elements['#nexusTextInput'].value='name,"unfinished';
+  listeners.get('click')[0](event);
+  assert.match(elements['#nexusTextStatus'].textContent,/unclosed quoted field/);
+  assert.equal(classes['is-error'],true);
+});
+
+test('shared import handler loads UTF-8 files into the active tool without executing their contents', async () => {
+  const {window, listeners, document} = loadUI();
+  const input = {value:''}, status = {textContent:'',classList:{toggle(){}}};
+  const root = {querySelector(selector){return selector==='#nexusTextInput'?input:selector==='#nexusTextStatus'?status:null;}};
+  document.querySelector = selector => selector === '#nexusTextSuite' ? root : null;
+  window.NEXUSTextTools.open('markdown');
+  const file = new Blob(['# local ✓\n<script>not-run()</script>'],{type:'text/plain'});
+  Object.defineProperty(file,'name',{value:'sample.md'});
+  const fileInput = {id:'nexusTextFile',files:[file],value:'C:\\fakepath\\sample.md'};
+  listeners.get('change')[0]({target:fileInput});
+  await new Promise(resolve=>setTimeout(resolve,15));
+  const html = window.NEXUSTextTools.render();
+  assert.match(html,/# local ✓/);
+  assert.match(html,/&lt;script&gt;not-run\(\)&lt;\/script&gt;/);
+  assert.match(status.textContent,/loaded in this tab/);
+  assert.equal(fileInput.value,'');
+});
