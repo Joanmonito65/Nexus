@@ -420,7 +420,8 @@
       if (hasAlpha && (!Number.isFinite(Number(match[7])) || Number(match[7]) !== 1)) return null;
       const channels = [match[1], match[3], match[5]].map(Number);
       if (channels.some(value => !Number.isFinite(value) || value < 0 || value > (percent ? 100 : 255))) return null;
-      return rgbToHex({ r: percent ? channels[0] * 2.55 : channels[0], g: percent ? channels[1] * 2.55 : channels[1], b: percent ? channels[2] * 2.55 : channels[2] });
+      const toByte = value => percent ? value * 255 / 100 : value;
+      return rgbToHex({ r: toByte(channels[0]), g: toByte(channels[1]), b: toByte(channels[2]) });
     }
     if (format === 'hsl') {
       const match = /^hsla?\(\s*([\d.]+)(?:deg)?\s*,\s*([\d.]+)%\s*,\s*([\d.]+)%(?:\s*,\s*([\d.]+)\s*)?\)$/i.exec(text);
@@ -488,8 +489,8 @@
       if (action === 'group') { paletteGroup = button.dataset.group; paintColorPopover(); }
       else if (action === 'swatch') setPickerColor(button.dataset.color);
       else if (action === 'remove-saved') { const previous = [...colorShelf.saved]; colorShelf.saved = colorShelf.saved.filter(color => color !== button.dataset.color); const saved = persistColorShelf(); if (!saved) colorShelf.saved = previous; paintColorPopover(); if (!saved) setColorMessage('Saved colors could not be updated in this browser. Check local storage availability.'); }
-      else if (action === 'apply') closeColorPicker(true);
-      else if (action === 'cancel') closeColorPicker(false);
+      else if (action === 'apply') closeColorPicker(true, true);
+      else if (action === 'cancel') closeColorPicker(false, true);
       else if (action === 'save-color') {
         const index = colorShelf.saved.indexOf(activeColor.value);
         if (index < 0 && colorShelf.saved.length >= 32) { setColorMessage('Saved colors are full (32). Remove one before saving another.'); return; }
@@ -579,6 +580,7 @@
     });
     popover.addEventListener('pointermove', event => { if (activeColor?.dragPointer === event.pointerId) updateColorPlane(event, popover.querySelector('[data-nexus-color-plane]')); });
     popover.addEventListener('pointerup', event => { if (activeColor?.dragPointer === event.pointerId) activeColor.dragPointer = null; });
+    popover.addEventListener('pointercancel', event => { if (activeColor?.dragPointer === event.pointerId) activeColor.dragPointer = null; });
     popover.addEventListener('keydown', event => {
       const plane = event.target.closest('[data-nexus-color-plane]');
       if (!plane || !activeColor || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
@@ -651,12 +653,12 @@
     const colors = colorSwatchesMarkup(rows, savedMode);
     const [h, s, v] = activeColor.hsv;
     const customPalette = paletteGroup.startsWith('palette:');
-    popover.innerHTML = `<header class="nexus-color-head"><div><strong>Choose a color</strong><small>${escapeHTML(labelFor(activeColor.input))}</small></div><div class="nexus-color-head-actions"><button type="button" class="nexus-color-close icon-button" data-nexus-color-action="cancel" aria-label="Close color picker"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5.5 5.5 9 9m0-9-9 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div></header><div class="nexus-color-main"><div class="nexus-color-plane" data-nexus-color-plane role="slider" tabindex="0" aria-label="Saturation and brightness" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(s)}" aria-valuetext="Saturation ${Math.round(s)} percent, brightness ${Math.round(v)} percent" style="--picker-hue:${Math.round(h)}"><i style="left:${s}%;top:${100 - v}%"></i></div><label class="nexus-color-hue-field"><span>Hue</span><input data-nexus-color-slider="0" type="range" min="0" max="360" value="${Math.round(h)}" aria-label="Hue"><small>${Math.round(h)}°</small></label><label class="nexus-color-slider-field"><span>Saturation</span><input data-nexus-color-slider="1" type="range" min="0" max="100" value="${Math.round(s)}" aria-label="Saturation"><small>${Math.round(s)}%</small></label><label class="nexus-color-slider-field"><span>Brightness</span><input data-nexus-color-slider="2" type="range" min="0" max="100" value="${Math.round(v)}" aria-label="Brightness"><small>${Math.round(v)}%</small></label></div><div class="nexus-color-value-row"><div class="nexus-color-live-preview" data-nexus-color-preview style="background:${activeColor.value}"><strong>${activeColor.value}</strong></div><div class="nexus-color-value-fields"><label>HEX<input data-nexus-color-entry="hex" value="${activeColor.value}" maxlength="7" spellcheck="false" aria-label="HEX color"></label><label>RGB<input data-nexus-color-entry="rgb" value="${colorToRgbText(activeColor.value)}" spellcheck="false" aria-label="RGB color"></label><label>HSL<input data-nexus-color-entry="hsl" value="${colorToHslText(activeColor.value)}" spellcheck="false" aria-label="HSL color"></label></div></div><div class="nexus-color-tool-row"><button type="button" class="button button-small" data-nexus-color-action="screen-pick">${window.isSecureContext && typeof window.EyeDropper === 'function' ? 'Pick from screen' : 'Screen picker unavailable'}</button><button type="button" class="button button-small" data-nexus-color-action="save-color" aria-pressed="${colorShelf.saved.includes(activeColor.value)}">${colorShelf.saved.includes(activeColor.value) ? '★ Saved color' : '☆ Save color'}</button><button type="button" class="button button-small" data-nexus-color-action="create-palette">New palette</button>${customPalette ? '<button type="button" class="button button-small" data-nexus-color-action="add-to-palette">Add color</button><button type="button" class="button button-small button-danger" data-nexus-color-action="delete-palette">Delete palette</button>' : ''}<button type="button" class="button button-small" data-nexus-color-action="copy-palette">Copy palette</button></div><div class="nexus-color-copy-row"><button type="button" data-nexus-color-action="copy" data-value-format="hex">Copy HEX</button><button type="button" data-nexus-color-action="copy" data-value-format="rgb">Copy RGB</button><button type="button" data-nexus-color-action="copy" data-value-format="hsl">Copy HSL</button></div><div class="nexus-color-contrast" data-nexus-color-contrast></div><nav class="nexus-color-tabs" aria-label="Color palettes">${groups.map(group => { const id = group.startsWith('palette:') ? group : group; const label = group.startsWith('palette:') ? colorShelf.palettes.find(item => `palette:${item.id}` === group)?.name || 'Palette' : group; return `<button type="button" data-nexus-color-action="group" data-group="${escapeHTML(id)}" aria-pressed="${paletteGroup === group}">${escapeHTML(label)}</button>`; }).join('')}</nav><div class="nexus-color-palette-heading"><strong>${escapeHTML(paletteGroup.startsWith('palette:') ? colorShelf.palettes.find(item => `palette:${item.id}` === paletteGroup)?.name || 'Palette' : paletteGroup)}</strong><small>${rows.length} colors</small></div> <div data-nexus-color-palette>${colors}</div><p class="nexus-color-message" data-nexus-color-message aria-live="polite">Theme controls store solid colors; partially transparent RGBA and HSLA values are not supported.</p><footer class="nexus-color-foot"><button type="button" class="button button-quiet button-small" data-nexus-color-action="cancel">Cancel</button><button type="button" class="button button-primary button-small" data-nexus-color-action="apply">Use color</button></footer>`;
+    popover.innerHTML = `<header class="nexus-color-head"><div><strong>Choose a color</strong><small>${escapeHTML(labelFor(activeColor.input))}</small></div><div class="nexus-color-head-actions"><button type="button" class="nexus-color-close icon-button" data-nexus-color-action="cancel" aria-label="Close color picker"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5.5 5.5 9 9m0-9-9 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div></header><div class="nexus-color-main"><div class="nexus-color-plane" data-nexus-color-plane role="slider" tabindex="0" aria-label="Saturation and brightness" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(s)}" aria-valuetext="Saturation ${Math.round(s)} percent, brightness ${Math.round(v)} percent" style="--picker-hue:${Math.round(h)}"><i style="left:${s}%;top:${100 - v}%"></i></div><label class="nexus-color-hue-field"><span>Hue</span><input data-nexus-color-slider="0" type="range" min="0" max="360" value="${Math.round(h)}" aria-label="Hue"><small>${Math.round(h)}°</small></label><label class="nexus-color-slider-field"><span>Saturation</span><input data-nexus-color-slider="1" type="range" min="0" max="100" value="${Math.round(s)}" aria-label="Saturation"><small>${Math.round(s)}%</small></label><label class="nexus-color-slider-field"><span>Brightness</span><input data-nexus-color-slider="2" type="range" min="0" max="100" value="${Math.round(v)}" aria-label="Brightness"><small>${Math.round(v)}%</small></label></div><div class="nexus-color-value-row"><div class="nexus-color-live-preview" data-nexus-color-preview style="background:${activeColor.value}"><strong>${activeColor.value}</strong></div><div class="nexus-color-value-fields"><label>HEX<input data-nexus-color-entry="hex" value="${activeColor.value}" maxlength="7" spellcheck="false" aria-label="HEX color"></label><label>RGB<input data-nexus-color-entry="rgb" value="${colorToRgbText(activeColor.value)}" spellcheck="false" aria-label="RGB color"></label><label>HSL<input data-nexus-color-entry="hsl" value="${colorToHslText(activeColor.value)}" spellcheck="false" aria-label="HSL color"></label></div></div><div class="nexus-color-tool-row"><button type="button" class="button button-small" data-nexus-color-action="screen-pick" ${window.isSecureContext && typeof window.EyeDropper === 'function' ? '' : 'disabled title="Screen picking requires a supported browser and HTTPS or localhost."'}>${window.isSecureContext && typeof window.EyeDropper === 'function' ? 'Pick from screen' : 'Screen picker unavailable'}</button><button type="button" class="button button-small" data-nexus-color-action="save-color" aria-pressed="${colorShelf.saved.includes(activeColor.value)}">${colorShelf.saved.includes(activeColor.value) ? '★ Saved color' : '☆ Save color'}</button><button type="button" class="button button-small" data-nexus-color-action="create-palette">New palette</button>${customPalette ? '<button type="button" class="button button-small" data-nexus-color-action="add-to-palette">Add color</button><button type="button" class="button button-small button-danger" data-nexus-color-action="delete-palette">Delete palette</button>' : ''}<button type="button" class="button button-small" data-nexus-color-action="copy-palette">Copy palette</button></div><div class="nexus-color-copy-row"><button type="button" data-nexus-color-action="copy" data-value-format="hex">Copy HEX</button><button type="button" data-nexus-color-action="copy" data-value-format="rgb">Copy RGB</button><button type="button" data-nexus-color-action="copy" data-value-format="hsl">Copy HSL</button></div><div class="nexus-color-contrast" data-nexus-color-contrast></div><nav class="nexus-color-tabs" aria-label="Color palettes">${groups.map(group => { const id = group.startsWith('palette:') ? group : group; const label = group.startsWith('palette:') ? colorShelf.palettes.find(item => `palette:${item.id}` === group)?.name || 'Palette' : group; return `<button type="button" data-nexus-color-action="group" data-group="${escapeHTML(id)}" aria-pressed="${paletteGroup === group}">${escapeHTML(label)}</button>`; }).join('')}</nav><div class="nexus-color-palette-heading"><strong>${escapeHTML(paletteGroup.startsWith('palette:') ? colorShelf.palettes.find(item => `palette:${item.id}` === paletteGroup)?.name || 'Palette' : paletteGroup)}</strong><small>${rows.length} colors</small></div> <div data-nexus-color-palette>${colors}</div><p class="nexus-color-message" data-nexus-color-message aria-live="polite">Theme controls store solid colors; partially transparent RGBA and HSLA values are not supported.</p><footer class="nexus-color-foot"><button type="button" class="button button-quiet button-small" data-nexus-color-action="cancel">Cancel</button><button type="button" class="button button-primary button-small" data-nexus-color-action="apply">Use color</button></footer>`;
     popover.classList.remove('hidden');
     positionPopover(popover, activeColor.trigger);
     setPickerColor(activeColor.value);
   };
-  const closeColorPicker = commit => {
+  const closeColorPicker = (commit, restoreFocus = false) => {
     const popover = document.getElementById('nexusColorPickerPopover');
     const current = activeColor;
     if (!current) return;
@@ -669,8 +671,10 @@
       current.trigger.querySelector('.nexus-color-hex').textContent = current.start;
       fire(current.input, 'input');
     }
+    current.trigger?.setAttribute('aria-expanded','false');
     activeColor = null;
     popover?.classList.add('hidden');
+    if (restoreFocus && current.trigger?.isConnected) requestAnimationFrame(() => current.trigger.focus({ preventScroll: true }));
   };
   const openColorPicker = (input, trigger) => {
     if (activeDate) closeDatePicker(false);
@@ -678,8 +682,10 @@
     if (activeColor) closeColorPicker(false);
     const value = normalizeHex(input.value) || '#4C68ED';
     activeColor = { input, trigger, value, start: value, hsv: rgbToHsv(value) };
+    trigger.setAttribute('aria-expanded','true');
     paletteGroup = 'NEXUS';
     paintColorPopover();
+    colorPopover().querySelector('[data-nexus-color-entry="hex"]')?.focus({ preventScroll: true });
   };
 
   const enhanceInputs = root => {
@@ -747,6 +753,7 @@
       trigger.type = 'button';
       trigger.className = 'nexus-color-trigger';
       trigger.setAttribute('aria-haspopup', 'dialog');
+      trigger.setAttribute('aria-expanded', 'false');
       trigger.setAttribute('aria-label', `${labelFor(input)} color ${input.value}`);
       trigger.innerHTML = `<span class="nexus-color-swatch" style="background:${escapeHTML(input.value)}"></span><span class="nexus-color-hex">${escapeHTML(input.value.toUpperCase())}</span><span aria-hidden="true">⌄</span>`;
       wrapper.append(trigger);
@@ -795,7 +802,7 @@
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && activeDate) { event.preventDefault(); event.stopImmediatePropagation(); closeDatePicker(true); return; }
     if (event.key === 'Escape' && activeTime) { event.preventDefault(); event.stopImmediatePropagation(); closeTimePicker(true); return; }
-    if (event.key === 'Escape' && activeColor) { event.preventDefault(); event.stopImmediatePropagation(); closeColorPicker(false); return; }
+    if (event.key === 'Escape' && activeColor) { event.preventDefault(); event.stopImmediatePropagation(); closeColorPicker(false, true); return; }
     if (!activeDate || !event.target.closest?.('#nexusDatePickerPopover')) return;
     const dayButton = event.target.closest?.('.nexus-date-day');
     if (!dayButton || dayButton.disabled) return;

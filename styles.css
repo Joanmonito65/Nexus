@@ -1836,3 +1836,131 @@ body.stopwatch-expanded-mode #app #timeStopwatchPanel .stopwatch-controls{
   :root[data-dashboard-position][data-dashboard-mode="compact"] .brand-name,:root[data-dashboard-position][data-dashboard-mode="compact"] .edition,:root[data-dashboard-position][data-dashboard-mode="compact"] .workspace-label,:root[data-dashboard-position][data-dashboard-mode="compact"] .workspace-switch>.chevron{display:none!important}
   :root[data-dashboard-position][data-dashboard-mode="compact"] .storage-mini,:root[data-dashboard-position][data-dashboard-mode="compact"] .sidebar-foot{display:none!important}
 }
+
+
+/* Presentation controls stay compact; expanded tool tiers flow above the slide instead of sticking over it. */
+.presentation-top-toolbar{position:relative!important;top:auto!important;z-index:2!important;display:flex;flex-direction:column;gap:7px;padding:6px;border:1px solid var(--line);border-radius:11px;background:var(--surface)}
+.presentation-primary-toolbar{display:flex;align-items:center;gap:5px;flex-wrap:nowrap;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;padding:1px}
+.presentation-primary-toolbar>*{flex:0 0 auto}
+.presentation-layout-picker{display:flex;align-items:center;gap:5px;padding:0 4px;color:var(--ink-2);font-size:10px;white-space:nowrap}
+.presentation-layout-picker .select-control{width:130px;min-width:110px}
+.presentation-progressive-menu{position:relative;display:grid;gap:8px;width:100%;max-width:none;max-height:min(48vh,420px);overflow:auto;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2)}
+.presentation-progressive-tier{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:4px 0}
+.presentation-progressive-tier+.presentation-progressive-tier{border-top:1px solid var(--line);padding-top:9px}
+.presentation-progressive-tier.hidden{display:none!important}
+.presentation-menu-heading{flex:0 0 100%;font-size:10px;color:var(--ink-2)}
+.presentation-tier-trigger{margin-left:auto}
+.presentation-text-toolbar-panel,.presentation-slide-details-panel{padding:9px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2)}
+.presentation-text-toolbar-panel .presentation-text-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.presentation-text-toolbar-panel label{display:flex;align-items:center;gap:5px;color:var(--ink-2);font-size:10px}
+.presentation-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.presentation-panel-heading strong{font-size:11px}
+.presentation-panel-heading .footer-note{max-width:560px;margin:0}
+.presentation-content-controls.hidden,.presentation-text-toolbar-panel.hidden{display:none!important}
+@media(max-width:760px){
+  .presentation-top-toolbar{padding:5px}
+  .presentation-primary-toolbar{gap:4px}
+  .presentation-primary-toolbar .button{height:34px;padding-inline:8px}
+  .presentation-progressive-menu{max-height:45vh;padding:8px}
+  .presentation-progressive-tier{gap:5px}
+  .presentation-panel-heading{align-items:flex-start;flex-direction:column}
+}
+
+
+/* Secondary editor tools appear on demand, keeping the canvas visible. */
+.doc-toolbar{position:relative;display:flex;align-items:center;gap:6px;flex-wrap:nowrap;overflow:visible}
+.doc-toolbar>.select-control{flex:0 0 auto;min-width:72px}
+.doc-toolbar .doc-more-trigger{flex:none}
+.doc-more-menu{position:absolute;z-index:45;top:calc(100% + 5px);left:0;display:flex;align-items:center;flex-wrap:wrap;gap:6px;width:min(780px,calc(100vw - 36px));max-height:min(56vh,480px);overflow:auto;padding:10px;border:1px solid var(--line);border-radius:11px;background:var(--surface);box-shadow:var(--shadow)}
+.doc-more-menu.hidden{display:none!important}
+.doc-more-menu .separator{flex-basis:100%;width:100%;height:1px;margin:2px 0;background:var(--line)}
+.doc-more-menu .doc-align-group{flex:0 0 auto}
+.pro-sheet-tools{position:relative;overflow:visible!important}
+.pro-sheet-primary-tools{display:flex;align-items:center;flex-wrap:wrap;gap:5px;min-width:0!important}
+.pro-sheet-more-tools{position:relative;flex:0 0 auto}
+.pro-sheet-more-tools>summary{display:inline-flex;align-items:center;justify-content:center;height:29px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink-2);font-size:10px;font-weight:650;cursor:pointer;list-style:none}
+.pro-sheet-more-tools>summary::-webkit-details-marker{display:none}
+.pro-sheet-more-tools[open]>section{position:absolute;z-index:60;top:calc(100% + 6px);right:0;display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:min(580px,calc(100vw - 30px));max-width:min(720px,calc(100vw - 30px));padding:10px;border:1px solid var(--line);border-radius:11px;background:var(--surface);box-shadow:var(--shadow)}
+.pro-sheet-more-tools[open]>section>*{flex:0 0 auto}
+.note-more-tools{margin-top:6px}
+.note-more-tools>summary{display:inline-flex;align-items:center;min-height:30px;padding:0 9px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font-size:10px;font-weight:650;cursor:pointer;list-style:none}
+.note-more-tools>summary::-webkit-details-marker{display:none}
+.nexus-editor-context-menu{position:fixed;z-index:10000;display:flex;flex-direction:column;gap:2px;width:224px;max-height:min(70vh,540px);overflow:auto;padding:6px;border:1px solid var(--line);border-radius:11px;background:var(--surface);color:var(--ink);box-shadow:0 16px 44px #0003}
+.nexus-editor-context-menu.hidden{display:none!important}
+.nexus-editor-context-menu [role="menuitem"]{min-height:32px;padding:6px 9px;border:0;border-radius:7px;background:transparent;color:var(--ink-2);font-size:11px;text-align:left;cursor:pointer}
+.nexus-editor-context-menu [role="menuitem"]:hover,.nexus-editor-context-menu [role="menuitem"]:focus-visible{outline:0;background:var(--accent-soft);color:var(--accent)}
+.nexus-editor-context-menu .context-menu-divider{height:1px;margin:4px 3px;background:var(--line)}
+@media(max-width:760px){
+ .doc-toolbar{overflow-x:auto;scrollbar-width:thin}
+ .doc-more-menu{position:fixed;top:auto;left:8px;right:8px;bottom:calc(14px + env(safe-area-inset-bottom));width:auto;max-height:55vh}
+ .pro-sheet-more-tools[open]>section{position:fixed;top:auto;left:8px;right:8px;bottom:calc(14px + env(safe-area-inset-bottom));min-width:0;max-width:none;max-height:55vh;overflow:auto}
+}
+
+/* Force the presentation overflow tiers into normal flow; they must never cover the slide canvas. */
+.presentation-top-toolbar>.presentation-overflow-menu.presentation-progressive-menu{position:static!important;inset:auto!important;display:grid;float:none;width:100%;max-width:none;margin:0;transform:none}
+.presentation-top-toolbar>.presentation-overflow-menu.presentation-progressive-menu.hidden{display:none!important}
+
+/* Keep editable text inside its saved slide-object bounds. A percentage min-height
+   on the contenteditable child can otherwise expand a short object to the slide. */
+.slide-object{min-width:0;min-height:0}
+.slide-object-text{position:absolute;inset:0;width:auto;height:auto;min-width:0;min-height:0;max-height:100%;box-sizing:border-box;text-align:left;scrollbar-width:none}
+.slide-object-text::-webkit-scrollbar{display:none;width:0;height:0}
+
+/* Shared editor controls stay in one compact, touch-scrollable row. */
+.nexus-horizontal-toolbar{display:flex!important;align-items:center;flex-wrap:nowrap!important;gap:6px;min-width:0;max-width:100%;overflow-x:auto!important;overflow-y:hidden!important;overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:var(--accent) transparent;touch-action:pan-x;padding:2px 2px 5px;}
+.nexus-horizontal-toolbar>*{flex:0 0 auto;}
+.sheet-toolbar.nexus-horizontal-toolbar .sheet-formula{flex:1 0 min(300px,38vw);min-width:170px;}
+.presentation-progressive-menu.nexus-horizontal-toolbar{position:static!important;width:100%;max-width:100%;}
+.presentation-progressive-menu.nexus-horizontal-toolbar>*{flex:0 0 auto;}
+.nexus-horizontal-toolbar::-webkit-scrollbar{height:5px}
+.nexus-horizontal-toolbar::-webkit-scrollbar-track{background:transparent}
+.nexus-horizontal-toolbar::-webkit-scrollbar-thumb{border-radius:99px;background:color-mix(in srgb,var(--accent) 48%,var(--line));}
+.editor-modal .nexus-editor-toolbar-control{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:0 0 auto;width:auto;min-width:34px;min-height:34px;height:auto;padding:0 9px;white-space:nowrap;line-height:1.1;}
+.editor-modal .nexus-editor-toolbar-control>svg{display:block;width:14px;height:14px;flex:none;}
+.editor-toolbar-label{display:inline;white-space:nowrap;}
+.editor-toolbar-icons-only .nexus-editor-toolbar-control{width:38px;min-width:38px;min-height:38px;height:38px;padding:0;gap:0;}
+.editor-toolbar-icons-only .editor-toolbar-label{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;}
+@media(max-width:760px){.editor-modal .nexus-editor-toolbar-control{min-height:40px;padding-inline:10px}.editor-toolbar-icons-only .nexus-editor-toolbar-control{width:42px;min-width:42px;height:42px}.sheet-toolbar.nexus-horizontal-toolbar .sheet-formula{min-width:150px;}}
+.editor-toolbar-settings{margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
+.editor-toolbar-settings .card-head{margin-bottom:8px}
+.editor-toolbar-override-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.editor-toolbar-override{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);}
+.editor-toolbar-override>span{display:grid;gap:3px;min-width:0}
+.editor-toolbar-override strong{font-size:11px}
+.editor-toolbar-override small{color:var(--ink-3);font-size:9px}
+.editor-toolbar-override .select-control{min-width:150px}
+@media(max-width:620px){.editor-toolbar-override-grid{grid-template-columns:1fr}.editor-toolbar-override{align-items:flex-start;flex-direction:column}.editor-toolbar-override .select-control{width:100%;min-width:0}}
+
+/* NEXUS range controls use the active theme accent across browser engines. */
+input[type="range"]{--nexus-range-progress:0%;appearance:none;-webkit-appearance:none;accent-color:var(--accent);height:24px;padding:0;background:transparent;cursor:pointer;touch-action:pan-x;}
+input[type="range"]::-webkit-slider-runnable-track{height:5px;border:0;border-radius:999px;background:linear-gradient(90deg,var(--accent) 0%,var(--accent) var(--nexus-range-progress),var(--line) var(--nexus-range-progress),var(--line) 100%);}
+input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:16px;height:16px;margin-top:-5.5px;border:2px solid var(--accent);border-radius:50%;background:var(--surface);box-shadow:0 1px 4px #0003;transition:box-shadow .14s,border-color .14s;}
+input[type="range"]::-moz-range-track{height:5px;border:0;border-radius:999px;background:var(--line);}
+input[type="range"]::-moz-range-progress{height:5px;border-radius:999px;background:var(--accent);}
+input[type="range"]::-moz-range-thumb{width:12px;height:12px;border:2px solid var(--accent);border-radius:50%;background:var(--surface);box-shadow:0 1px 4px #0003;transition:box-shadow .14s,border-color .14s;}
+input[type="range"]:hover::-webkit-slider-thumb,input[type="range"]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 4px var(--accent-soft),0 1px 4px #0003;}
+input[type="range"]:hover::-moz-range-thumb,input[type="range"]:focus-visible::-moz-range-thumb{box-shadow:0 0 0 4px var(--accent-soft),0 1px 4px #0003;}
+input[type="range"]:focus-visible{outline:0;}
+input[type="range"]:disabled{cursor:not-allowed;opacity:.5;}
+.nexus-color-main input[type="range"]{height:14px;}
+.nexus-color-hue-field input[type="range"]::-webkit-slider-runnable-track{background:transparent;}
+.nexus-color-hue-field input[type="range"]::-moz-range-track,.nexus-color-hue-field input[type="range"]::-moz-range-progress{background:transparent;}
+.nexus-color-hue-field input[type="range"]::-webkit-slider-thumb,.nexus-color-hue-field input[type="range"]::-moz-range-thumb{border-color:hsl(var(--hue,220) 100% 50%);}
+.pro-sheet-table .pro-cell-wrap{position:relative;}
+.pro-fill-handle{position:absolute;right:-6px;bottom:-6px;z-index:5;width:18px;height:18px;padding:0;border:0;border-radius:50%;background:transparent;opacity:0;pointer-events:none;touch-action:none;transition:opacity .12s,transform .12s;}
+.pro-fill-handle::after{content:"";position:absolute;right:3px;bottom:3px;width:8px;height:8px;border:1px solid var(--surface);border-radius:50%;background:var(--accent);box-shadow:0 1px 3px #0003;}
+.pro-cell-wrap.pro-fill-active .pro-fill-handle{opacity:1;pointer-events:auto;transform:scale(1);}
+.pro-cell-wrap.pro-fill-active .pro-fill-handle:hover::after,.pro-cell-wrap.pro-fill-active .pro-fill-handle:focus-visible::after{box-shadow:0 0 0 3px var(--accent-soft),0 1px 3px #0003;}
+.pro-sheet-context-title{display:flex;align-items:center;gap:7px;padding:7px 9px 9px;border-bottom:1px solid var(--line);color:var(--ink-2);font-size:9px;font-weight:750;letter-spacing:.03em;}
+.pro-sheet-context-title svg{width:14px;height:14px;color:var(--accent);}
+.pro-sheet-context button{display:flex;align-items:center;gap:8px;width:100%;}
+.pro-sheet-context button svg{width:13px;height:13px;flex:none;color:var(--ink-3);}
+
+
+/* Keep nested scrolling usable without drawing a row of chunky rails across NEXUS. */
+*{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--accent) 34%,var(--line)) transparent}
+*::-webkit-scrollbar{width:5px;height:5px}
+*::-webkit-scrollbar-thumb{border:1px solid transparent;border-radius:99px;background:color-mix(in srgb,var(--accent) 34%,var(--line));background-clip:padding-box}
+*::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--accent) 68%,var(--line));background-clip:padding-box}
+.nexus-horizontal-toolbar,.presentation-primary-toolbar,.doc-toolbar,.pro-sheet-tools,.time-tabs,.stopwatch-controls,.stopwatch-tabs-list,.nexus-select-filter,.nexus-color-tabs{scrollbar-width:none!important}
+.nexus-horizontal-toolbar::-webkit-scrollbar,.presentation-primary-toolbar::-webkit-scrollbar,.doc-toolbar::-webkit-scrollbar,.pro-sheet-tools::-webkit-scrollbar,.time-tabs::-webkit-scrollbar,.stopwatch-controls::-webkit-scrollbar,.stopwatch-tabs-list::-webkit-scrollbar,.nexus-select-filter::-webkit-scrollbar,.nexus-color-tabs::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
