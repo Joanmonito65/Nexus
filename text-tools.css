@@ -96,3 +96,14 @@
 .text-tool-head-actions{display:flex;align-items:center;justify-content:flex-end;gap:4px;min-width:0}.text-import-compact{display:flex;align-items:center;padding:2px;border:1px dashed transparent;border-radius:10px;transition:background .15s,border-color .15s}.text-import-compact.drag-over{border-color:var(--accent);background:var(--accent-soft)}.text-import-compact .button{white-space:nowrap}
 @media(max-width:700px){.text-tool-heading>.text-tool-head-actions{grid-column:2;grid-row:1}.text-tool-head-actions{flex-wrap:wrap}.text-reading-estimates>div{align-items:flex-start;flex-wrap:wrap}.text-reading-estimates label{width:100%;grid-template-columns:minmax(0,1fr) 100px}.text-reading-estimates>div>strong{margin-left:auto}.text-delimited-table td{min-width:74px;max-width:220px;padding:7px 8px}.text-delimited-preview{padding:11px}}
 @media(prefers-reduced-motion:reduce){.text-suite *{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* Consistent vector marks for the Text tool directory and a compact format bridge. */
+.text-tool-icon{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.text-tool-title .text-tool-icon{width:23px;height:23px}
+.text-recent-item .text-tool-icon{width:16px;height:16px}
+.text-convert-panel{display:grid;grid-template-columns:minmax(190px,.8fr) minmax(0,1.2fr);align-items:center;gap:14px;padding:13px 15px}
+.text-convert-copy{display:grid;gap:4px;min-width:0}.text-convert-copy strong{font-size:.86rem}.text-convert-copy small{color:var(--ink-3);font-size:.72rem;line-height:1.45}
+.text-convert-controls{display:flex;align-items:end;justify-content:flex-end;gap:9px;min-width:0}.text-convert-controls>.icon{width:20px;height:20px;flex:0 0 20px;margin-bottom:9px;color:var(--ink-3)}
+.text-convert-source{display:grid;gap:4px;align-self:end;padding:0 2px 9px;color:var(--ink-3);font-size:.7rem;white-space:nowrap}.text-convert-source strong{max-width:150px;overflow:hidden;color:var(--ink);text-overflow:ellipsis}
+.text-convert-controls .text-option{min-width:min(190px,36%);flex:1}.text-convert-controls>.button{min-height:38px;white-space:nowrap}
+@media(max-width:700px){.text-convert-panel{grid-template-columns:1fr;gap:8px}.text-convert-controls{justify-content:flex-start;flex-wrap:wrap}.text-convert-controls .text-option{min-width:min(190px,52%)}}

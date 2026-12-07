@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nexus-web-shell-v48';
+const CACHE_NAME = 'nexus-web-shell-v49';
 const APP_SHELL = [
   './',
   './index.html',
@@ -13,6 +13,7 @@ const APP_SHELL = [
   './text-tools.js',
   './app.js',
   './vendor/zxcvbn.js',
+  './password-brands.js',
   './password-strength-model.js',
   './password-security.js',
   './scientific-calculator.js',

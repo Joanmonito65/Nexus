@@ -424,6 +424,11 @@
     if (typeof Intl!=='undefined'&&Intl.Segmenter){const seg=new Intl.Segmenter(undefined,{granularity:'grapheme'});return Array.from(seg.segment(String(text)),x=>x.segment).reverse().join('');}
     return Array.from(String(text)).reverse().join('');
   };
+  const convertFormat = (from,to,value,options={}) => {
+    if(!from||!to)fail('Choose both a source format and a target format.');
+    const decoded=decodeFormat(from,value,options);
+    return encodeFormat(to,decoded,options);
+  };
 
   const wordsOf = text => String(text).match(/[\p{L}\p{N}\p{M}]+(?:['’][\p{L}\p{N}\p{M}]+)*/gu)||[];
   const findDuplicates = (text,{mode='line',caseSensitive=false,trimWhitespace=true,limit=500}={}) => {
@@ -608,5 +613,5 @@
     return {parts:{Protocol:url.protocol,Host:url.host,Port:url.port,Path:url.pathname,Query:url.search,Fragment:url.hash,Origin:url.origin,Credentials:url.username||url.password?'Present (redacted)':'None'},params:[...url.searchParams.entries()]};
   };
 
-  return {modes:originalModes,encode:encodeFormat,decode:decodeFormat,decodeBase58Check,countText,countSpecific,parseDelimited,encodeDelimited,sortJsonKeys,transform,findReplace,findDuplicates,renderTemplate,randomText,markupConvert,formatMarkdown,markdownToHTML,detect,unicodeRows,compare:compareText,compareLines,inspectURL,reverseGraphemes,bytesToText,encodeBase32,decodeBase32,encodeRadix,decodeRadix,sha256};
+  return {modes:originalModes,encode:encodeFormat,decode:decodeFormat,convert:convertFormat,decodeBase58Check,countText,countSpecific,parseDelimited,encodeDelimited,sortJsonKeys,transform,findReplace,findDuplicates,renderTemplate,randomText,markupConvert,formatMarkdown,markdownToHTML,detect,unicodeRows,compare:compareText,compareLines,inspectURL,reverseGraphemes,bytesToText,encodeBase32,decodeBase32,encodeRadix,decodeRadix,sha256};
 });

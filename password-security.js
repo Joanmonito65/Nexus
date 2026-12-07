@@ -302,19 +302,24 @@
     var modelMatches = modelResult ? (modelResult.matches || []) : [];
     var matchCoverage = function (match) { return match.length / Math.max(1, length); };
     var dictionaryMatches = modelMatches.filter(function (match) { return match.pattern === 'dictionary' && match.length >= 3; });
-    var personalMatch = dictionaryMatches.some(function (match) { return match.dictionaryName === 'user_inputs'; });
+    var personalMatch = dictionaryMatches.some(function (match) { return match.label === 'Personal context term'; });
+    var brandMatches = dictionaryMatches.filter(function (match) { return match.label === 'Brand or product name'; });
     var commonPasswordMatch = dictionaryMatches.some(function (match) {
-      return match.dictionaryName === 'passwords' && matchCoverage(match) >= 0.6;
+      return match.dictionaryName === 'passwords' && match.label !== 'Brand or product name' && matchCoverage(match) >= 0.6;
     });
     var normalized = normalizeLeet(password).replace(/[^a-z0-9]/g, '');
     var exactCommon = COMMON.indexOf(normalized) >= 0;
     var isCommon = exactCommon || commonPasswordMatch;
     var significantDictionaryMatches = dictionaryMatches.filter(function (match) {
-      return match.dictionaryName !== 'user_inputs' && (length <= 16 || matchCoverage(match) >= 0.4);
+      return match.label !== 'Personal context term' && (length <= 16 || matchCoverage(match) >= 0.4);
     });
+    var significantBrandMatches = brandMatches.filter(function (match) { return length <= 16 || matchCoverage(match) >= 0.4; });
+    var brandWord = significantBrandMatches.length > 0;
     var dictionaryWord = significantDictionaryMatches.length > 0;
     var incidentalDictionaryMatch = dictionaryMatches.find(function (match) {
-      return match.dictionaryName !== 'user_inputs' && matchCoverage(match) < 0.4;
+      return match.label === 'Brand or product name' && matchCoverage(match) < 0.4;
+    }) || dictionaryMatches.find(function (match) {
+      return match.label !== 'Personal context term' && matchCoverage(match) < 0.4;
     }) || null;
     var hasSubstitution = significantDictionaryMatches.some(function (match) { return match.substitution; });
     var spatialMatch = modelMatches.find(function (match) { return match.pattern === 'spatial' && (length <= 16 || matchCoverage(match) >= 0.25); });
@@ -368,10 +373,12 @@
     if (length < 15) addRisk('short-length', 'Under 15 characters', 'NIST guidance sets a 15-character minimum for passwords used as the only authentication factor. A service may have different rules; length alone cannot make a predictable password strong.', length < 8 ? 'high' : 'moderate', 'Use a longer unique password or passphrase and follow the service’s current requirements.', 'length');
     else addGood('length', 'Length helps', 'Longer strings create more room for unpredictability, but the model still checks how the sequence is structured.');
     if (isCommon) addRisk('common', 'Common-password match', 'The local pattern model recognizes a common-password candidate across most of this short string. This is a local list match, not a breach check.', 'critical', 'Avoid common passwords and simple variations; use a unique password manager generated value.', 'common');
+    else if (brandWord) addRisk('brand-word', 'Brand or product name', 'A locally bundled brand vocabulary recognized a brand or product word in a substantial part of this input. This is a pattern warning, not a breach lookup.', 'high', 'Avoid company, product, and service names; choose a unique randomly generated password.', 'dictionary');
     else if (dictionaryWord) addRisk('dictionary', 'Familiar word pattern', 'A dictionary-like sequence occupies a substantial part of the input and is included in the model estimate.', hasSubstitution ? 'high' : 'moderate', 'Prefer a unique generated password or words selected independently at random.', 'dictionary');
     if (incidentalDictionaryMatch && !isCommon && !dictionaryWord) {
       var coveragePercent = Math.round(matchCoverage(incidentalDictionaryMatch) * 100);
-      addRisk('incidental-dictionary', 'Short familiar segment', 'A familiar pattern covers about ' + coveragePercent + '% of the input. It is reported for context; it does not cap the estimate for the entire string.', 'low', '', 'incidental');
+      var incidentalBrand = incidentalDictionaryMatch.label === 'Brand or product name';
+      addRisk(incidentalBrand ? 'incidental-brand' : 'incidental-dictionary', incidentalBrand ? 'Brand word in a longer string' : 'Short familiar segment', (incidentalBrand ? 'A brand or product word covers about ' : 'A familiar pattern covers about ') + coveragePercent + '% of the input. It is reported for context; it does not cap the estimate for the entire string.', 'low', '', 'incidental');
     }
     if (personalMatch) addRisk('personal-context', 'Personal context term matched', 'A term you supplied locally matched part of the input. The term itself is hidden and is not saved or included in reports.', 'high', 'Avoid names, organizations, and service terms that someone who knows you could guess.', 'personal');
     if (hasKeyboard) addRisk('keyboard', 'Keyboard pattern', 'A keyboard path was found and contributes to the pattern-aware estimate.', 'moderate', 'Avoid keyboard walks; use a password manager generated value.', 'spatial');
@@ -394,9 +401,9 @@
     var riskItems = patternFlags.filter(function (item) { return item.kind === 'risk'; });
     var confidence = hasKnownPool ? 'High for generator settings' : 'Low · manual origin unknown';
     var structure = isCommon ? 'Common-password match' :
-      (personalMatch ? 'Personal-context match' : (hasKeyboard ? 'Keyboard pattern' : (repeatMatch ? 'Repeated pattern' :
+      (personalMatch ? 'Personal-context match' : (brandWord ? 'Brand or product word' : (hasKeyboard ? 'Keyboard pattern' : (repeatMatch ? 'Repeated pattern' :
       (dateLike || monthMatch ? 'Date-like pattern' : (passphraseLike ? 'Passphrase-like' :
-      (dictionaryWord ? 'Dictionary-like sequence' : (uniqueRatio >= 0.8 ? 'Random-looking · origin unknown' : 'Mixed structure')))))));
+      (dictionaryWord ? 'Dictionary-like sequence' : (uniqueRatio >= 0.8 ? 'Random-looking · origin unknown' : 'Mixed structure'))))))));
     var utf8Bytes = utf8Length(password);
     return {
       length: length, graphemes: graphemeCount(password), utf8Bytes: utf8Bytes,
@@ -411,7 +418,7 @@
       modelTotal: modelResult ? modelResult.totalCodePoints : length, modelPartial: modelResult ? modelResult.partial : false,
       modelCalculationMs: modelResult ? modelResult.calculationMs : 0, modelAvailable: true,
       weaknesses: patternFlags, risks: riskItems, maxRepeat: maxRepeat, longestRepeatRun: longestRepeatRun,
-      repeated: repeated, sequenceLength: sequenceLength, dictionaryWord: dictionaryWord,
+      repeated: repeated, sequenceLength: sequenceLength, dictionaryWord: dictionaryWord, brandWord: brandWord,
       isCommon: isCommon, hasKeyboard: hasKeyboard, hasSubstitution: hasSubstitution,
       dictionaryTokens: [], wordBasedPassphrase: allDictionaryTokens, passphraseSearchBits: passphraseSearchBits,
       dateLike: Boolean(yearMatch || dateLike || monthMatch), monthMatch: monthMatch,

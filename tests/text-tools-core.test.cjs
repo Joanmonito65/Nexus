@@ -25,6 +25,14 @@ test('standards-based known vectors', () => {
   assert.equal(Buffer.from(T.sha256(Buffer.from('abc'))).toString('hex'), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
 });
 
+test('format conversion decodes the source then encodes the target using known vectors', () => {
+  assert.equal(T.convert('base64', 'morse', 'U09T'), '... --- ...');
+  assert.equal(T.convert('base64', 'hex', 'SGVsbG8='), '48 65 6c 6c 6f');
+  assert.equal(T.convert('hex', 'base64', '48656c6c6f'), 'SGVsbG8=');
+  assert.equal(T.convert('base64', 'morse', T.encode('base64', 'Hello')), '.... . .-.. .-.. ---');
+  assert.throws(() => T.convert('base64', 'morse', 'not base64!'));
+});
+
 test('every distinct reference format has its encode/decode operation', () => {
   const vectors = [
     ['base64','Unicode ✓ 😀'],['hex','Unicode ✓ 😀'],['url','A & B'],['html',`<tag attr="x">&'`],['unicode','A😀é'],

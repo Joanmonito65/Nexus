@@ -21,6 +21,7 @@ function loadAnalyzer() {
   context.window = context;
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(path.join(projectRoot, 'vendor/zxcvbn.js'), 'utf8'), context, { filename: 'vendor/zxcvbn.js' });
+  vm.runInContext(fs.readFileSync(path.join(projectRoot, 'password-brands.js'), 'utf8'), context, { filename: 'password-brands.js' });
   vm.runInContext(fs.readFileSync(path.join(projectRoot, 'password-strength-model.js'), 'utf8'), context, { filename: 'password-strength-model.js' });
   let source = fs.readFileSync(path.join(projectRoot, 'password-security.js'), 'utf8');
   const anchor = '  function log10(value) {';
@@ -70,6 +71,31 @@ test('common human variation remains below a random manager-style string', () =>
   assert.ok(result.isCommon || result.risks.some(item => item.id === 'dictionary'));
 });
 
+test('well-known brand and product names receive a distinct local warning', () => {
+  const analyze = loadAnalyzer();
+  for (const sample of ['Apple', 'Google', 'Nike', 'Samsung', 'Amazon']) {
+    const result = analyze(sample);
+    assert.ok(result.score < 60, `${sample} should not be rated strong: ${result.score}`);
+    assert.equal(result.brandWord, true, `${sample} should be recognized as a brand word`);
+    assert.ok(result.risks.some(item => item.id === 'brand-word'), `${sample} should have a specific brand warning`);
+    assert.ok(!result.risks.some(item => item.id === 'common'), 'brand matching should not be mislabeled as a common-password list hit');
+    assert.ok(result.modelMatches.every(match => !Object.hasOwn(match, 'token') && !Object.hasOwn(match, 'matchedText')));
+  }
+});
+
+test('a brand fragment in a long random-looking input is contextual, not a whole-password penalty', () => {
+  const analyze = loadAnalyzer();
+  const randomPart = randomLookingText(100);
+  const baseline = analyze(randomPart);
+  const appended = analyze(randomPart + 'Apple');
+  assert.ok(baseline.score >= 80, `baseline score ${baseline.score}`);
+  assert.ok(appended.score >= 80, `brand suffix collapsed estimate: ${baseline.score} -> ${appended.score}`);
+  assert.equal(appended.isCommon, false);
+  assert.ok(appended.risks.some(item => item.id === 'incidental-brand'));
+  assert.ok(!appended.risks.some(item => item.id === 'brand-word' || item.id === 'common'));
+  assert.ok(!JSON.stringify(appended.modelMatches).toLowerCase().includes('apple'));
+});
+
 test('educational challenge pairs rank the patterned sample below the random sample', () => {
   const analyze = loadAnalyzer();
   const rounds = [
@@ -90,15 +116,17 @@ test('new analyzer UI nodes and local script order are present', () => {
   for (const id of ['personalTerms', 'personalTermsStatus', 'modelSequence', 'modelSequenceCount']) {
     assert.equal(html.split('id="' + id + '"').length - 1, 1, id + ' should exist exactly once');
   }
+  assert.ok(html.indexOf('password-brands.js') < html.indexOf('password-strength-model.js'));
   assert.ok(html.indexOf('vendor/zxcvbn.js') < html.indexOf('password-strength-model.js'));
   assert.ok(html.indexOf('password-strength-model.js') < html.indexOf('password-security.js'));
   assert.match(sw, /vendor\/zxcvbn\.js/);
+  assert.match(sw, /password-brands\.js/);
   assert.match(sw, /password-strength-model\.js/);
   assert.ok(fs.existsSync(path.join(projectRoot, 'vendor/zxcvbn-LICENSE.txt')));
   assert.match(css, /\.context-terms/);
   assert.match(css, /\.model-sequence-item/);
   assert.match(css, /max-width: 600px/);
-  const modelSources = fs.readFileSync(path.join(projectRoot, 'password-strength-model.js'), 'utf8') + fs.readFileSync(path.join(projectRoot, 'vendor/zxcvbn.js'), 'utf8');
+  const modelSources = fs.readFileSync(path.join(projectRoot, 'password-brands.js'), 'utf8') + fs.readFileSync(path.join(projectRoot, 'password-strength-model.js'), 'utf8') + fs.readFileSync(path.join(projectRoot, 'vendor/zxcvbn.js'), 'utf8');
   assert.doesNotMatch(modelSources, /fetch\s*\(|XMLHttpRequest|sendBeacon|WebSocket/);
 });
 

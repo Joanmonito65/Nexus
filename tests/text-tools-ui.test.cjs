@@ -42,6 +42,8 @@ test('directory and all fifteen tool screens render their expected controls', ()
   const tools = ['counter', 'specific', 'encoding', 'transform', 'replace', 'unicode', 'compare', 'url', 'json', 'generator', 'markdown', 'markup', 'duplicates', 'template', 'delimited'];
   let html = window.NEXUSTextTools.render();
   assert.equal((html.match(/class="text-tool-card"/g) || []).length, tools.length);
+  assert.equal((html.match(/class="icon text-tool-icon"/g) || []).length, tools.length, 'each tool should use its own vector icon');
+  assert.doesNotMatch(html, /<span class="text-tool-glyph">(?:Aa|1×|⇄|↔|⌕|U\+|↗|±|\{\}|M↓|&lt;\/&gt;|≋|\{\{\}\}|✳|▦)/);
   for (const id of tools) {
     window.NEXUSTextTools.open(id);
     html = window.NEXUSTextTools.render();
@@ -67,9 +69,12 @@ test('directory and all fifteen tool screens render their expected controls', ()
   assert.match(html, /data-text-action="delimited-convert"/);
   window.NEXUSTextTools.open('encoding');
   html = window.NEXUSTextTools.render();
-  assert.equal((html.match(/<option value=/g) || []).length, 37);
+  assert.equal((html.match(/<option value=/g) || []).length, 75);
   assert.match(html, /URL-Safe Base64 \(alias\)/);
   assert.match(html, /legacy “BinHex”/);
+  assert.match(html, /id="nexusTextTargetFormat"/);
+  assert.match(html, /Base64 → Morse Code/);
+  assert.match(html, /data-text-action="convert-format"/);
   window.NEXUSTextTools.open('replace');
   const wholeWord = {checked: true, disabled: false};
   const regexOption = {checked: true};
@@ -79,6 +84,25 @@ test('directory and all fifteen tool screens render their expected controls', ()
   html = window.NEXUSTextTools.render();
   assert.match(html, /id="nexusReplaceWhole"[^>]*disabled/);
   assert.match(html, /word boundaries/);
+});
+
+test('Base64 to Morse is available through the delegated conversion control', async () => {
+  const {window, listeners, document} = loadUI();
+  const classes={};
+  const input={value:'U09T'},output={value:''},target={value:'morse'},status={textContent:'',classList:{toggle(name,value){classes[name]=value;}}};
+  const elements={'#nexusTextInput':input,'#nexusTextOutput':output,'#nexusTextTargetFormat':target,'#nexusTextStatus':status};
+  const root={querySelector(selector){return elements[selector]||null;}};
+  const content={innerHTML:''};
+  document.querySelector=selector=>selector==='#content'?content:selector==='#nexusTextSuite'?root:null;
+  window.NEXUSTextTools.open('encoding');
+  const button={dataset:{textAction:'convert-format'}};
+  const event={target:{closest(selector){return selector==='[data-text-action]'?button:null;}},preventDefault(){}};
+  listeners.get('click')[0](event);
+  await new Promise(resolve=>setTimeout(resolve,0));
+  assert.equal(output.value,'... --- ...');
+  assert.equal(input.value,'U09T');
+  assert.match(status.textContent,/Decoded as Base64 and encoded as Morse Code/);
+  assert.equal(classes['is-error'],false);
 });
 
 test('NEXUS route loads the Text module after its dependencies and precaches its assets', () => {
