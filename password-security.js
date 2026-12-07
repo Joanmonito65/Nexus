@@ -219,9 +219,6 @@
     return value.toLowerCase().replace(/[@4]/g, 'a').replace(/[8]/g, 'b').replace(/[3]/g, 'e')
       .replace(/[1!|]/g, 'i').replace(/[0]/g, 'o').replace(/[$5]/g, 's').replace(/[7]/g, 't');
   }
-  function containsAny(value, candidates) {
-    return candidates.some(function (candidate) { return value.indexOf(candidate) >= 0; });
-  }
   function longestSequence(value) {
     var best = 1, run = 1, direction = 0;
     for (var i = 1; i < value.length; i++) {
@@ -248,15 +245,6 @@
     }
     return null;
   }
-  function hasDictionaryWord(value) {
-    var normalized = normalizeLeet(value).replace(/[^a-z]/g, '');
-    var words = DICTIONARY.concat(WORDLIST);
-    for (var i = 0; i < words.length; i++) {
-      var word = words[i];
-      if (word.length >= 4 && normalized.indexOf(word) >= 0) return word;
-    }
-    return '';
-  }
   function classifyChar(char) {
     if (/\s/u.test(char)) return 'whitespace';
     if (/\p{Ll}/u.test(char)) return 'lower';
@@ -272,7 +260,7 @@
     if (window.Intl && Intl.Segmenter) return Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(value)).length;
     return safeCodePoints(value).length;
   }
-  function analyzePassword(password, origin) {
+  function analyzePassword(password, origin, personalTerms) {
     if (!password) return null;
     origin = origin || {};
     var chars = safeCodePoints(password);
@@ -285,9 +273,9 @@
     var emojiGraphemes = 0;
     var emojiPattern = /[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3]/u;
     chars.forEach(function (char) {
-      var charKind = classifyChar(char);
-      counts[charKind]++;
-      if (char.codePointAt(0) <= 127) asciiCounts[charKind]++;
+      var kind = classifyChar(char);
+      counts[kind]++;
+      if (char.codePointAt(0) <= 127) asciiCounts[kind]++;
       histogram[char] = (histogram[char] || 0) + 1;
       if (char.codePointAt(0) > 127) nonAsciiChars[char] = true;
       if (emojiPattern.test(char)) emojiCodePoints++;
@@ -297,15 +285,12 @@
     var usedCategories = ['lower', 'upper', 'digits', 'symbols'].filter(function (key) { return counts[key] > 0; }).length;
     var categoryCount = Object.keys(counts).filter(function (key) { return counts[key] > 0; }).length;
     var emojiSegments = window.Intl && Intl.Segmenter ? Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(password)) : [];
-    if (emojiSegments.length) emojiGraphemes = emojiSegments.filter(function (segment) { return emojiPattern.test(segment.segment); }).length;
-    else emojiGraphemes = emojiCodePoints;
+    emojiGraphemes = emojiSegments.length ? emojiSegments.filter(function (segment) { return emojiPattern.test(segment.segment); }).length : emojiCodePoints;
     var asciiPool = (asciiCounts.lower ? 26 : 0) + (asciiCounts.upper ? 26 : 0) + (asciiCounts.digits ? 10 : 0) + (asciiCounts.symbols ? 32 : 0) + (asciiCounts.whitespace ? 5 : 0);
     var pool = Math.max(1, asciiPool + unicodeCount);
     var knownPool = Number(origin.poolSize);
     var hasKnownPool = (origin.origin === 'generated' || origin.origin === 'assumed-generated') && Number.isFinite(knownPool) && knownPool > 1;
-    var rawEntropy = hasKnownPool
-      ? length * Math.log2(knownPool)
-      : length * Math.log2(pool);
+    var rawEntropy = hasKnownPool ? length * Math.log2(knownPool) : length * Math.log2(pool);
     var entropyByCharacter = 0;
     Object.keys(histogram).forEach(function (char) {
       var probability = histogram[char] / Math.max(1, length);
@@ -313,10 +298,42 @@
     });
     var distributionRatio = unique > 1 ? clamp(entropyByCharacter / Math.log2(unique), 0, 1) : 0;
     var uniqueRatio = unique / Math.max(length, 1);
-    var lowered = password.toLowerCase();
-    var compact = lowered.replace(/[^a-z0-9]/g, '');
+    var modelResult = hasKnownPool ? null : window.NEXUSPasswordStrengthModel.analyze(password, personalTerms);
+    var modelMatches = modelResult ? (modelResult.matches || []) : [];
+    var matchCoverage = function (match) { return match.length / Math.max(1, length); };
+    var dictionaryMatches = modelMatches.filter(function (match) { return match.pattern === 'dictionary' && match.length >= 3; });
+    var personalMatch = dictionaryMatches.some(function (match) { return match.dictionaryName === 'user_inputs'; });
+    var commonPasswordMatch = dictionaryMatches.some(function (match) {
+      return match.dictionaryName === 'passwords' && matchCoverage(match) >= 0.6;
+    });
     var normalized = normalizeLeet(password).replace(/[^a-z0-9]/g, '');
-    var repeated = repeatedUnit(lowered);
+    var exactCommon = COMMON.indexOf(normalized) >= 0;
+    var isCommon = exactCommon || commonPasswordMatch;
+    var significantDictionaryMatches = dictionaryMatches.filter(function (match) {
+      return match.dictionaryName !== 'user_inputs' && (length <= 16 || matchCoverage(match) >= 0.4);
+    });
+    var dictionaryWord = significantDictionaryMatches.length > 0;
+    var incidentalDictionaryMatch = dictionaryMatches.find(function (match) {
+      return match.dictionaryName !== 'user_inputs' && matchCoverage(match) < 0.4;
+    }) || null;
+    var hasSubstitution = significantDictionaryMatches.some(function (match) { return match.substitution; });
+    var spatialMatch = modelMatches.find(function (match) { return match.pattern === 'spatial' && (length <= 16 || matchCoverage(match) >= 0.25); });
+    var sequenceMatch = modelMatches.find(function (match) { return match.pattern === 'sequence' && (length <= 16 || matchCoverage(match) >= 0.2); });
+    var repeatMatch = modelMatches.find(function (match) { return match.pattern === 'repeat' && match.length >= 3; });
+    var dateMatch = modelMatches.find(function (match) { return match.pattern === 'date' && (length <= 16 || matchCoverage(match) >= 0.25); });
+    var hasKeyboard = Boolean(spatialMatch);
+    var yearMatch = /(?:19|20)\d{2}/.test(password) && length <= 24;
+    var dateLike = Boolean(dateMatch || (/^\d{8}$/.test(password) || /^(?:19|20)\d{6}$/.test(password)));
+    var monthMatch = Boolean(dateMatch && /[a-z]/i.test(password));
+    var email = password.match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i);
+    var phone = password.match(/(?:\+?\d[\s().-]?){7,}/);
+    var contactLike = Boolean((email && email[0].length / length >= 0.5) || (phone && phone[0].replace(/\D/g, '').length >= 7 && phone[0].length / length >= 0.5));
+    var wordNumber = dictionaryWord && length <= 24 && /[0-9]/.test(password) && /[0-9]{1,4}[!@#$%^&*._-]*$/.test(password);
+    var suffixPattern = length <= 24 && /[0-9]{1,4}[!@#$%^&*._-]*$/.test(password);
+    var commonAffix = length <= 32 && /^(?:pass(?:word)?|admin|welcome|letmein|login|qwerty)|(?:123|1234|202[0-9]|!{1,3}|@{1,3})$/i.test(password);
+    var predictableCapitalization = length <= 24 && /^[A-Z][a-z]{3,}/.test(password) && dictionaryWord;
+    var whitespaceWords = password.trim().split(/\s+/).filter(Boolean);
+    var passphraseLike = whitespaceWords.length >= 2 || (length <= 48 && /[-_.]/.test(password) && (password.match(/[-_.]/g) || []).length >= 2 && dictionaryWord);
     var maxRepeat = 1;
     var currentRun = 1;
     var longestRepeatRun = 1;
@@ -325,97 +342,61 @@
       currentRun = ci > 0 && chars[ci] === chars[ci - 1] ? currentRun + 1 : 1;
       longestRepeatRun = Math.max(longestRepeatRun, currentRun);
     }
+    var repeated = repeatedUnit(password.toLowerCase());
+    var compact = password.toLowerCase().replace(/[^a-z0-9]/g, '');
     var sequenceLength = longestSequence(compact);
-    var keyboardPatterns = ['qwerty', 'asdfgh', 'zxcvbn', 'qazwsx', '1qaz', '2wsx', 'qwertz', 'poiuy', 'lkjhg', 'mnbvc', '123456', '654321', '1q2w3e', 'zaq1'];
-    var hasKeyboard = containsAny(normalized, keyboardPatterns);
-    var normalizedCommon = COMMON.some(function (candidate) { return normalized.indexOf(candidate) >= 0; });
-    var isCommon = COMMON.indexOf(compact) >= 0 || COMMON.indexOf(normalized) >= 0 || normalizedCommon;
-    var dictionaryWord = hasDictionaryWord(password);
-    var phraseTokens = (password.toLowerCase().match(/[a-z]+/g) || []);
-    var localWords = DICTIONARY.concat(WORDLIST);
-    var allDictionaryTokens = phraseTokens.length >= 2 && phraseTokens.every(function (token) { return localWords.indexOf(token) >= 0; });
-    var passphraseSearchBits = allDictionaryTokens ? phraseTokens.length * Math.log2(WORDLIST.length) : 0;
-    var normalizedHasWord = hasDictionaryWord(normalized);
-    var hasSubstitution = normalized !== compact && Boolean(normalizedHasWord || normalizedCommon);
-    var yearMatch = password.match(/(?:19|20)\d{2}/);
-    var dateLike = /\d{8}/.test(password) || /(?:19|20)\d{6}/.test(password) || /(?:19|20)\d{2}[-/.]\d{1,2}(?:[-/.]\d{1,2})?/.test(password);
-    var monthMatch = /(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)/i.test(password);
-    var contactLike = /(?:\+?\d[\s().-]?){7,}/.test(password) || /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i.test(password);
-    var wordNumber = Boolean(dictionaryWord && /[0-9]/.test(password));
-    var suffixPattern = /[0-9]{1,4}[!@#$%^&*._-]*$/.test(password);
-    var commonAffix = /^(?:pass(?:word)?|admin|welcome|letmein|login|qwerty)|(?:123|1234|202[0-9]|!{1,3}|@{1,3})$/i.test(password);
-    var predictableCapitalization = /^[A-Z][a-z]{3,}/.test(password) && Boolean(dictionaryWord);
-    var whitespaceWords = password.trim().split(/\s+/).filter(Boolean);
-    var passphraseLike = whitespaceWords.length >= 2 || (/[-_.]/.test(password) && (password.match(/[-_.]/g) || []).length >= 2 && Boolean(dictionaryWord));
+    var allDictionaryTokens = whitespaceWords.length >= 2 && whitespaceWords.every(function (token) {
+      return modelMatches.some(function (match) { return match.pattern === 'dictionary' && match.dictionaryName !== 'user_inputs' && match.length > 0; });
+    });
+    var passphraseSearchBits = 0;
+    if (allDictionaryTokens) {
+      var localWords = DICTIONARY.concat(WORDLIST);
+      allDictionaryTokens = whitespaceWords.every(function (token) { return localWords.indexOf(normalizeLeet(token).replace(/[^a-z]/g, '')) >= 0; });
+      if (allDictionaryTokens) passphraseSearchBits = whitespaceWords.length * Math.log2(WORDLIST.length);
+    }
     var patternFlags = [];
-    var patternPenalties = Object.create(null);
-    var modelLosses = Object.create(null);
-    function addRisk(id, title, detail, severity, group, scoreLoss, modelLoss, recommendation) {
+    function addRisk(id, title, detail, severity, recommendation, kind) {
       patternFlags.push({
-        id: id, title: title, detail: detail, severity: severity, group: group,
-        scoreLoss: scoreLoss, modelLoss: modelLoss, recommendation: recommendation,
-        guessingImpact: group === 'common' ? 'Common-password similarity is treated as an early candidate signal; the local model caps its search proxy.' :
-          (group === 'repetition' ? 'Repeated structure is reflected once in the repetition factor, even if several related patterns appear.' :
-          (group === 'distribution' ? 'This reduces the visible diversity indicator; the app does not assume each character was randomly selected.' :
-          (modelLoss ? 'Counted once in the shared predictability factor; related flags are combined to limit double-counting.' : 'This is shown as a structural warning and does not create an additional score deduction.'))), kind: 'risk'
+        id: id, title: title, detail: detail, severity: severity, group: kind || 'pattern',
+        scoreLoss: 0, modelLoss: 0, recommendation: recommendation || '',
+        guessingImpact: 'The pattern-aware estimate evaluates the full sequence; this finding is context and is not applied as a separate score penalty.', kind: 'risk'
       });
-      if (group !== 'repetition' && group !== 'distribution') {
-        var factor = 'predictability';
-        patternPenalties[factor] = Math.max(patternPenalties[factor] || 0, scoreLoss);
-        modelLosses[factor] = Math.max(modelLosses[factor] || 0, modelLoss);
-      }
     }
-    var addGood = function (id, title, detail) {
+    function addGood(id, title, detail) {
       patternFlags.push({ id: id, title: title, detail: detail, severity: 'low', group: 'strength', scoreLoss: 0, modelLoss: 0, recommendation: '', kind: 'good' });
-    };
-    if (length < 12) addRisk('short-length', 'Short length', 'Short strings leave less room for unpredictable choices.', 'high', 'length', 0, 0, 'Use a longer unique password or a passphrase made from independently selected words.');
-    else if (length >= 20) addGood('length', 'Strong length contribution', 'Length contributes fully to Password Security Analyzer’s 100-point model at 20 code points.');
-    else addGood('length', 'Useful length', 'More length helps when each character was chosen unpredictably.');
-    if (longestRepeatRun >= 3) addRisk('repeat-run', 'Consecutive repeated characters', 'A run of identical characters is a pattern guessers can prioritize.', longestRepeatRun >= 5 ? 'high' : 'moderate', 'repetition', 0, 0, 'Replace repeated runs with independently generated characters.');
-    if (repeated && repeated.count >= 2 && repeated.unit.length < length) addRisk('repeat-block', 'Repeated block', 'A shorter block repeats across the string, making many positions predictable.', repeated.count >= 3 ? 'high' : 'moderate', 'repetition', 0, 0, 'Avoid repeating a word, symbol group, or character block.');
-    if (sequenceLength >= 3) addRisk('sequence', 'Sequential letters or numbers', 'An ascending or descending run is commonly tried early in structured guesses.', sequenceLength >= 5 ? 'high' : 'moderate', 'sequence', sequenceLength >= 5 ? 10 : 7, sequenceLength >= 5 ? 10 : 7, 'Replace the ordered run with unrelated randomly selected characters.');
-    if (hasKeyboard) addRisk('keyboard', 'Keyboard walk', 'A familiar path across the keyboard is easier to model than independent character choices.', 'high', 'keyboard', 11, 11, 'Replace keyboard paths with a manager-generated password.');
-    if (isCommon) addRisk('common', 'Common-password similarity', 'This matches or contains a locally curated common-password pattern; popular candidates are tried early.', 'critical', 'common', 25, 18, 'Do not use a common password or a simple variation of one.');
-    if (dictionaryWord) addRisk('dictionary', 'Dictionary-like word', 'A familiar word or a simple substitution pattern appears in the string.', hasSubstitution ? 'high' : 'moderate', 'dictionary', hasSubstitution ? 9 : 7, hasSubstitution ? 12 : 9, 'Avoid recognizable words and cosmetic substitutions; use random characters or independently chosen passphrase words.');
-    if (hasSubstitution) addRisk('substitution', 'Common character substitution', 'A letter-to-number or symbol swap was detected around a recognizable word; these swaps are predictable.', 'moderate', 'dictionary', 5, 6, 'Do not rely on replacing a few letters with lookalike numbers or symbols.');
-    if (wordNumber) addRisk('word-number', 'Word followed by numbers', 'A familiar word combined with a numeric suffix follows a common human-created structure.', 'moderate', 'word-structure', 6, 7, 'Use independent random choices instead of adding a year or short number to a word.');
-    if (dateLike || yearMatch || monthMatch) addRisk('date', monthMatch ? 'Month or date pattern' : 'Year or date pattern', 'Month names, years, and compact dates can be guessed as structured personal or calendar choices.', 'moderate', 'date', 7, 7, 'Avoid dates and month names, especially ones connected to you.');
-    if (contactLike) addRisk('personal', 'Contact-like pattern', 'The string resembles phone or email data that may be personally associated with you.', 'moderate', 'personal', 6, 6, 'Do not include your own phone number, email address, or account identifiers.');
-    if (suffixPattern) addRisk('suffix', 'Predictable numeric or punctuation ending', 'A short number and optional punctuation at the end is a common password construction pattern.', 'moderate', 'suffix', 5, 5, 'Avoid predictable suffixes; use an independently generated full string.');
-    if (commonAffix) addRisk('common-affix', 'Common password prefix or suffix', 'A familiar opening or short conventional ending can make part of the string easier to prioritize.', 'moderate', 'affix', 5, 5, 'Avoid common openings and endings; choose the entire credential unpredictably.');
-    if (predictableCapitalization) addRisk('capitalization', 'Predictable capitalization', 'An initial capital followed by a familiar lowercase word is a common pattern.', 'moderate', 'capitalization', 4, 4, 'Avoid relying on a capital letter at the start of a familiar word.');
-    var unusualDistribution = length >= 8 && (uniqueRatio < 0.55 || distributionRatio < 0.55);
-    if (unusualDistribution) addRisk('distribution', 'Uneven character distribution', 'Repeated characters or a narrow set of observed choices reduce variety in the visible string.', 'moderate', 'distribution', 0, 0, 'Favor independently generated choices with a broader distribution.');
-    if (usedCategories >= 3) addGood('variety', 'Several character classes', 'Multiple character classes appear; this helps only when choices are not predictable.');
-    if (uniqueRatio >= 0.85 && length >= 10) addGood('unique', 'Mostly distinct characters', 'Most code points are distinct, which is a useful distribution indicator.');
-    if (passphraseLike) addGood('passphrase', 'Passphrase-like structure', 'Several word-like segments are present; strength depends on whether the words were selected independently and at random.');
-    var lengthPoints = Math.min(30, length / 20 * 30);
-    var diversityPoints = Math.min(10, usedCategories * 2.5) * clamp(length / 12, 0, 1);
-    var randomnessPoints = 20 * (0.65 * uniqueRatio + 0.35 * distributionRatio) * clamp(length / 16, 0, 1);
-    var patternPenalty = Object.keys(patternPenalties).reduce(function (sum, group) { return sum + patternPenalties[group]; }, 0);
-    patternPenalty = Math.min(25, patternPenalty);
-    var repetitionPenalty = repeated && repeated.count >= 2 ? 10 : (longestRepeatRun >= 5 ? 8 : (longestRepeatRun >= 3 ? 6 : (maxRepeat > 1 ? 2 : 0)));
-    var commonPenalty = isCommon ? 5 : (normalizedCommon ? 4 : (dictionaryWord ? 2.5 : 0));
-    var patternPoints = Math.max(0, 25 - patternPenalty);
-    var repetitionPoints = Math.max(0, 10 - repetitionPenalty);
-    var commonPoints = Math.max(0, 5 - commonPenalty);
-    var score = Math.round(clamp(lengthPoints + diversityPoints + randomnessPoints + patternPoints + repetitionPoints + commonPoints, 0, 100));
-    var totalModelLoss = Object.keys(modelLosses).reduce(function (sum, group) { return sum + modelLosses[group]; }, 0);
-    totalModelLoss += repetitionPenalty * 0.8 + commonPenalty * 2;
-    var guessabilityBits = Math.max(1, Math.min(rawEntropy, rawEntropy - totalModelLoss));
-    if (isCommon) guessabilityBits = Math.min(guessabilityBits, 18);
-    if (!hasKnownPool && allDictionaryTokens) guessabilityBits = Math.min(guessabilityBits, passphraseSearchBits);
-    else if (!hasKnownPool && wordNumber) guessabilityBits = Math.min(guessabilityBits, Math.log2(WORDLIST.length) + Math.log2(10000) + 7);
-    else if (!hasKnownPool && dictionaryWord) guessabilityBits = Math.min(guessabilityBits, Math.log2(WORDLIST.length) + 12);
-    if (hasKnownPool) {
-      guessabilityBits = Math.max(1, length * Math.log2(knownPool) - totalModelLoss);
     }
+    if (length < 15) addRisk('short-length', 'Under 15 characters', 'NIST guidance sets a 15-character minimum for passwords used as the only authentication factor. A service may have different rules; length alone cannot make a predictable password strong.', length < 8 ? 'high' : 'moderate', 'Use a longer unique password or passphrase and follow the service’s current requirements.', 'length');
+    else addGood('length', 'Length helps', 'Longer strings create more room for unpredictability, but the model still checks how the sequence is structured.');
+    if (isCommon) addRisk('common', 'Common-password match', 'The local pattern model recognizes a common-password candidate across most of this short string. This is a local list match, not a breach check.', 'critical', 'Avoid common passwords and simple variations; use a unique password manager generated value.', 'common');
+    else if (dictionaryWord) addRisk('dictionary', 'Familiar word pattern', 'A dictionary-like sequence occupies a substantial part of the input and is included in the model estimate.', hasSubstitution ? 'high' : 'moderate', 'Prefer a unique generated password or words selected independently at random.', 'dictionary');
+    if (incidentalDictionaryMatch && !isCommon && !dictionaryWord) {
+      var coveragePercent = Math.round(matchCoverage(incidentalDictionaryMatch) * 100);
+      addRisk('incidental-dictionary', 'Short familiar segment', 'A familiar pattern covers about ' + coveragePercent + '% of the input. It is reported for context; it does not cap the estimate for the entire string.', 'low', '', 'incidental');
+    }
+    if (personalMatch) addRisk('personal-context', 'Personal context term matched', 'A term you supplied locally matched part of the input. The term itself is hidden and is not saved or included in reports.', 'high', 'Avoid names, organizations, and service terms that someone who knows you could guess.', 'personal');
+    if (hasKeyboard) addRisk('keyboard', 'Keyboard pattern', 'A keyboard path was found and contributes to the pattern-aware estimate.', 'moderate', 'Avoid keyboard walks; use a password manager generated value.', 'spatial');
+    if (sequenceMatch) addRisk('sequence', 'Ordered sequence', 'An ascending or descending sequence was found and contributes to the pattern-aware estimate.', 'moderate', 'Replace ordered sequences with independent random choices.', 'sequence');
+    if (repeatMatch || longestRepeatRun >= 4) addRisk('repetition', 'Repeated pattern', 'Repeated characters or a repeated block are easier to model than independently chosen characters.', longestRepeatRun >= 6 ? 'high' : 'moderate', 'Replace repeated blocks and runs with unpredictable characters.', 'repeat');
+    if (dateLike || yearMatch || monthMatch) addRisk('date', 'Date-like pattern', 'A date or year pattern can be prioritized in guesses; whether it is personal is unknown.', 'moderate', 'Avoid dates and years connected to you.', 'date');
+    if (contactLike) addRisk('personal', 'Contact-like value', 'Most of the input resembles phone or email data. Avoid account identifiers and personal contact values.', 'moderate', 'Do not use phone numbers, email addresses, or account identifiers.', 'personal');
+    if (wordNumber) addRisk('word-number', 'Word with numeric suffix', 'A familiar word combined with a short numeric ending is a common construction.', 'moderate', 'Avoid appending a short number to a word; use a randomly generated whole string.', 'word-structure');
+    if (suffixPattern && !wordNumber && length <= 24) addRisk('suffix', 'Conventional ending', 'A short numeric or punctuation ending is a common construction, but this warning alone does not reduce the modeled estimate.', 'low', '', 'suffix');
+    if (commonAffix) addRisk('common-affix', 'Common opening or ending', 'A familiar prefix or conventional ending was found in this short string.', 'low', 'Avoid common openings and endings.', 'affix');
+    if (predictableCapitalization) addRisk('capitalization', 'Predictable capitalization', 'An initial capital before a familiar word is a common human-created pattern.', 'low', 'Do not rely on capitalizing a familiar word.', 'capitalization');
+    if (usedCategories >= 3) addGood('variety', 'Several character classes', 'Multiple character types appear; this is descriptive and does not assume they were selected randomly.');
+    if (uniqueRatio >= 0.85 && length >= 10) addGood('unique', 'Mostly distinct characters', 'Most code points are distinct, which is descriptive but not proof of randomness.');
+    if (passphraseLike) addGood('passphrase', 'Passphrase-like structure', 'Several word-like segments are present; strength depends on how independently and randomly they were chosen.');
+    var knownEntropyBits = hasKnownPool ? length * Math.log2(knownPool) : null;
+    var guessabilityBits = hasKnownPool ? knownEntropyBits : modelResult.guessabilityBits;
+    var score = hasKnownPool
+      ? window.NEXUSPasswordStrengthModel.scoreForLog10(guessabilityBits / Math.log2(10))
+      : modelResult.score;
     var riskItems = patternFlags.filter(function (item) { return item.kind === 'risk'; });
-    var confidence = origin.origin === 'generated' ? 'High for generation settings' : (origin.origin === 'assumed-generated' ? 'Assumption only' : 'Low');
-    var structure = isCommon ? 'Common-password variation' :
-      (hasKeyboard ? 'Keyboard-based' : (repeated ? 'Repeated-block' : (dateLike || monthMatch ? 'Date-based' :
-      (passphraseLike ? 'Passphrase-like' : (wordNumber ? 'Word-number pattern' : (dictionaryWord ? 'Word-based' :
-      (uniqueRatio >= 0.8 && !suffixPattern && !commonAffix ? 'Random-looking mixed string · origin unknown' : 'Mixed structure')))))));
+    var confidence = hasKnownPool ? 'High for generator settings' : 'Low · manual origin unknown';
+    var structure = isCommon ? 'Common-password match' :
+      (personalMatch ? 'Personal-context match' : (hasKeyboard ? 'Keyboard pattern' : (repeatMatch ? 'Repeated pattern' :
+      (dateLike || monthMatch ? 'Date-like pattern' : (passphraseLike ? 'Passphrase-like' :
+      (dictionaryWord ? 'Dictionary-like sequence' : (uniqueRatio >= 0.8 ? 'Random-looking · origin unknown' : 'Mixed structure')))))));
     var utf8Bytes = utf8Length(password);
     return {
       length: length, graphemes: graphemeCount(password), utf8Bytes: utf8Bytes,
@@ -423,22 +404,22 @@
       usedCategories: usedCategories, categoryCount: categoryCount, pool: pool,
       rawEntropy: rawEntropy, theoreticalBits: rawEntropy, guessabilityBits: guessabilityBits,
       effectiveEntropy: guessabilityBits, score: score, label: strengthFor(score),
+      hasKnownPool: hasKnownPool,
+      modelVersion: hasKnownPool ? 'Web Crypto configured pool' : modelResult.version,
+      patternModelVersion: modelResult ? modelResult.version : 'Not run for known generation pool',
+      modelMatches: modelMatches, modelCoverage: modelResult ? modelResult.modeledCodePoints : length,
+      modelTotal: modelResult ? modelResult.totalCodePoints : length, modelPartial: modelResult ? modelResult.partial : false,
+      modelCalculationMs: modelResult ? modelResult.calculationMs : 0, modelAvailable: true,
       weaknesses: patternFlags, risks: riskItems, maxRepeat: maxRepeat, longestRepeatRun: longestRepeatRun,
       repeated: repeated, sequenceLength: sequenceLength, dictionaryWord: dictionaryWord,
       isCommon: isCommon, hasKeyboard: hasKeyboard, hasSubstitution: hasSubstitution,
-      dictionaryTokens: phraseTokens, wordBasedPassphrase: allDictionaryTokens, passphraseSearchBits: passphraseSearchBits,
-      dateLike: !!(yearMatch || dateLike || monthMatch), monthMatch: monthMatch,
-      contactLike: contactLike, unusualDistribution: unusualDistribution, emoji: emojiGraphemes,
-      emojiCodePoints: emojiCodePoints, unicodeCount: unicodeCount, structure: structure,
-      confidence: confidence, confidenceDetail: origin.origin === 'generated'
-        ? 'Password Security Analyzer created this value with Web Crypto and knows its configured pool; a score still cannot guarantee account security.'
-        : (origin.origin === 'assumed-generated' ? 'This fictional lab case assumes a generation process; it is not evidence about a real password’s origin.' : 'The analyzer sees structure and character counts, but cannot know whether a person selected this string randomly or whether it has appeared in a breach.'),
-      points: {
-        length: lengthPoints, diversity: diversityPoints, randomness: randomnessPoints,
-        predictability: patternPoints, repetition: repetitionPoints, commonSimilarity: commonPoints,
-        patternPenalty: patternPenalty, repetitionPenalty: repetitionPenalty, commonPenalty: commonPenalty,
-        deductions: patternPenalty + repetitionPenalty + commonPenalty
-      }
+      dictionaryTokens: [], wordBasedPassphrase: allDictionaryTokens, passphraseSearchBits: passphraseSearchBits,
+      dateLike: Boolean(yearMatch || dateLike || monthMatch), monthMatch: monthMatch,
+      contactLike: contactLike, unusualDistribution: length >= 8 && (uniqueRatio < 0.55 || distributionRatio < 0.55),
+      emoji: emojiGraphemes, emojiCodePoints: emojiCodePoints, unicodeCount: unicodeCount, structure: structure,
+      confidence: confidence, confidenceDetail: hasKnownPool
+        ? 'NEXUS knows the configured Web Crypto character pool for this generated value. This estimate describes that generation setup, not whether a service is secure.'
+        : 'A local zxcvbn pattern-sequence model ranks recognizable patterns and unstructured segments. A string alone cannot reveal how it was created, whether it was reused, or whether it appeared in a breach.'
     };
   }
 
@@ -536,7 +517,7 @@
     setText('primaryScenario', primary.name);
     setText('primaryExpected', estimate.expected);
     setText('primaryWorst', estimate.worst);
-    setText('primaryModelNote', 'Uses a ' + currentAnalysis.guessabilityBits.toFixed(1) + '-bit modeled search-space proxy. Confidence: ' + currentAnalysis.confidence.toLowerCase() + '.');
+    setText('primaryModelNote', 'Uses a ' + currentAnalysis.guessabilityBits.toFixed(1) + '-bit ' + (currentAnalysis.modelVersion || 'local') + ' estimate. It is a model output, not a breach check or guarantee. Confidence: ' + currentAnalysis.confidence.toLowerCase() + '.');
     var scale = (estimate.expectedLogSeconds + 2) / 50 * 100;
     $('estimateScaleFill').style.width = clamp(scale, 2, 100) + '%';
   }
@@ -664,45 +645,67 @@
 
   function renderScoreBreakdown(analysis) {
     var root = $('scoreBreakdown');
-    root.innerHTML = '';
+    root.replaceChildren();
     if (!analysis) {
-      root.innerHTML = '<div class="empty-inline">Score details appear when you enter a password.</div>';
+      root.innerHTML = '<div class="empty-inline">Pattern estimate details appear when you enter a password.</div>';
+      renderModelSequence(null);
       return;
     }
     var formula = document.createElement('p');
     formula.className = 'breakdown-formula';
-    formula.textContent = 'Score = length (30) + character diversity (10) + distribution indicators (20) + predictability (25) + repetition (10) + common-password similarity (5). Related pattern flags share a factor to limit double-counting.';
+    formula.textContent = analysis.hasKnownPool
+      ? 'For generated values, the score maps the configured character-pool estimate. For manually entered values, it maps a local pattern model’s candidate-guess estimate. Neither score is a probability or guarantee.'
+      : 'The 0–100 score is mapped from estimated candidate guesses on a logarithmic scale. It is not a probability, exact entropy measurement, breach lookup, or guarantee.';
     root.appendChild(formula);
     var rows = [
-      ['Length', analysis.points.length, 30, analysis.length + ' code points; length points reach their ceiling at 20.'],
-      ['Character diversity', analysis.points.diversity, 10, analysis.usedCategories + ' distinct non-whitespace character classes are present. Symbols are not an automatic security bonus.'],
-      ['Distribution indicators', analysis.points.randomness, 20, Math.round(analysis.uniqueRatio * 100) + '% unique code points; this is a visible indicator, not proof of randomness.'],
-      ['Pattern predictability', analysis.points.predictability, 25, analysis.points.patternPenalty.toFixed(1) + ' points reduced for the strongest predictable structure; related flags share this factor.'],
-      ['Repetition', analysis.points.repetition, 10, analysis.points.repetitionPenalty.toFixed(1) + ' points reduced for repeated characters or blocks.'],
-      ['Common-password similarity', analysis.points.commonSimilarity, 5, analysis.points.commonPenalty.toFixed(1) + ' points reduced for local common-password or dictionary similarity.']
+      ['Guessability source', analysis.modelVersion, 'Runs on this device; password text is not sent to a service.'],
+      ['Pattern matcher', analysis.patternModelVersion, analysis.hasKnownPool ? 'The configured generation pool is known, so pattern analysis is skipped for speed.' : 'Runs locally and returns pattern labels without matched password text.'],
+      ['Input coverage', analysis.modelCoverage + ' / ' + analysis.modelTotal + (analysis.modelPartial ? ' · partial' : ''), analysis.hasKnownPool ? 'All code points contribute to the configured generation-pool estimate; pattern matching is skipped.' : (analysis.modelPartial ? 'For very long inputs, the model analyzes bounded sections at the start and end to keep typing responsive.' : 'The full input was processed in bounded segments.')],
+      ['Recognized segments', String(analysis.modelMatches.length), 'Pattern labels and lengths are shown below; matched password text is deliberately hidden.'],
+      ['Model time', analysis.modelCalculationMs.toFixed(1) + ' ms', 'Approximate time spent in the local pattern estimator; browser and device speed vary.'],
+      ['Candidate-space estimate', analysis.guessabilityBits.toFixed(1) + ' modeled bits', analysis.confidenceDetail]
     ];
     rows.forEach(function (entry) {
-      var row = document.createElement('div');
-      row.className = 'breakdown-row' + (entry[1] < entry[2] ? ' deduction' : '');
-      var name = document.createElement('span'); name.textContent = entry[0];
-      name.title = entry[3];
-      var value = document.createElement('strong'); value.textContent = entry[1].toFixed(1) + ' / ' + entry[2];
-      var track = document.createElement('div'); track.className = 'breakdown-track';
-      var bar = document.createElement('i'); bar.style.width = clamp(entry[1] / entry[2] * 100, 0, 100) + '%';
-      var explanation = document.createElement('small'); explanation.textContent = entry[3];
-      track.appendChild(bar); row.appendChild(name); row.appendChild(value); row.appendChild(track); row.appendChild(explanation); root.appendChild(row);
+      var row = document.createElement('div'); row.className = 'model-detail-row';
+      var name = document.createElement('strong'); name.textContent = entry[0]; name.title = entry[2];
+      var value = document.createElement('span'); value.textContent = entry[1];
+      var explanation = document.createElement('small'); explanation.textContent = entry[2];
+      row.appendChild(name); row.appendChild(value); row.appendChild(explanation); root.appendChild(row);
     });
-    var final = document.createElement('div');
-    final.className = 'breakdown-row final-score-row';
-    var finalTitle = document.createElement('span'); finalTitle.textContent = 'Final Password Security Analyzer score';
-    var finalValue = document.createElement('strong'); finalValue.textContent = analysis.score + ' / 100';
-    final.appendChild(finalTitle); final.appendChild(finalValue); root.appendChild(final);
     var caveat = document.createElement('small');
     caveat.className = 'score-caveat';
-    caveat.textContent = analysis.score === 100
-      ? '100/100 means the string reached this model’s scoring ceiling; it is not a guarantee or proof of how it was created.'
-      : 'This heuristic score helps compare visible traits. It cannot verify password history, reuse, or creation randomness.';
+    caveat.textContent = 'A longer password can still contain guessable patterns. The sequence model improves pattern coverage but cannot know a manual password’s origin, reuse, or breach history.';
     root.appendChild(caveat);
+    renderModelSequence(analysis);
+  }
+
+  function renderModelSequence(analysis) {
+    var root = $('modelSequence');
+    var count = $('modelSequenceCount');
+    root.replaceChildren();
+    if (!analysis || !analysis.modelMatches.length) {
+      count.textContent = analysis ? 'No distinct matches' : 'No analysis yet';
+      var empty = document.createElement('span'); empty.className = 'empty-inline';
+      empty.textContent = analysis ? 'No recognizable sequence was returned by the model.' : 'Pattern labels appear here without showing password text.';
+      root.appendChild(empty);
+      return;
+    }
+    var matches = analysis.modelMatches.slice().sort(function (a, b) { return a.start - b.start || b.length - a.length; });
+    count.textContent = matches.length + ' segment' + (matches.length === 1 ? '' : 's') + (analysis.modelPartial ? ' · partial input' : '');
+    matches.slice(0, 12).forEach(function (match) {
+      var item = document.createElement('div'); item.className = 'model-sequence-item';
+      var label = document.createElement('strong'); label.textContent = match.label;
+      var detail = document.createElement('small'); detail.textContent = match.length + ' code point' + (match.length === 1 ? '' : 's') + ' · positions ' + (match.start + 1) + '–' + match.end;
+      item.appendChild(label); item.appendChild(detail); root.appendChild(item);
+    });
+    if (matches.length > 12) {
+      var more = document.createElement('small'); more.className = 'model-sequence-more';
+      more.textContent = (matches.length - 12) + ' additional segments omitted from this view.'; root.appendChild(more);
+    }
+    if (analysis.modelPartial) {
+      var note = document.createElement('small'); note.className = 'model-sequence-note';
+      note.textContent = 'Long input is sampled at the start and end for responsiveness. A pattern in the unmodeled middle may be missed.'; root.appendChild(note);
+    }
   }
 
   function renderWeaknesses(analysis) {
@@ -803,16 +806,49 @@
     var card = $('analysisSummary');
     if (!analysis) { card.hidden = true; return; }
     var firstRisk = analysis.risks.length ? analysis.risks[0].title.toLowerCase() : '';
-    var summary = analysis.label + ' by Password Security Analyzer’s heuristic model. It uses ' + analysis.length + ' Unicode code points across ' + analysis.usedCategories + ' character type' + (analysis.usedCategories === 1 ? '' : 's') + '. ';
+    var summary = analysis.label + ' by the local estimate. It uses ' + analysis.length + ' Unicode code points across ' + analysis.usedCategories + ' observed character type' + (analysis.usedCategories === 1 ? '' : 's') + '. ';
     if (firstRisk) summary += 'The most relevant pattern to review is ' + firstRisk + '. ';
-    else summary += 'No obvious common or repeated pattern was detected by the local checks. ';
-    summary += 'The guessability proxy is ' + analysis.guessabilityBits.toFixed(1) + ' modeled bits with ' + analysis.confidence.toLowerCase() + '; use a unique password and account protections as well.';
+    else summary += 'No dominant pattern was found in the modeled segments. ';
+    summary += 'The model estimates ' + analysis.guessabilityBits.toFixed(1) + ' bits of candidate space with ' + analysis.confidence.toLowerCase() + '. ' + (analysis.modelPartial ? 'Only the beginning and end were modeled for responsiveness. ' : '') + 'Keep credentials unique and use account protections too.';
     $('analysisSummaryText').textContent = summary;
     card.hidden = false;
   }
 
+  function readPersonalTerms() {
+    var field = $('personalTerms');
+    if (!field) return [];
+    var seen = Object.create(null);
+    return field.value.split(/[\n,;]+/).map(function (term) { return term.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 64); }).filter(function (term) {
+      var key = term.toLocaleLowerCase();
+      if (term.length < 2 || seen[key]) return false;
+      seen[key] = true; return true;
+    }).slice(0, 20);
+  }
+
+  function updatePersonalTermsStatus() {
+    var status = $('personalTermsStatus');
+    if (!status) return;
+    var count = readPersonalTerms().length;
+    status.textContent = count ? count + ' local term' + (count === 1 ? '' : 's') + ' active · not saved' : 'Up to 20 terms · not saved';
+  }
+
+  function clearPersonalTerms() {
+    var field = $('personalTerms');
+    if (!field) return;
+    field.value = '';
+    var disclosure = field.closest('details');
+    if (disclosure) disclosure.open = false;
+    updatePersonalTermsStatus();
+  }
+
   function renderAnalysis(password) {
-    currentAnalysis = analyzePassword(password);
+    try { currentAnalysis = analyzePassword(password, null, readPersonalTerms()); }
+    catch (_) {
+      currentAnalysis = null;
+      renderAnalysis('');
+      setText('analyzerStatus', 'Local estimator unavailable. Reload NEXUS and try again.');
+      return;
+    }
     var analysis = currentAnalysis;
     var meter = $('strengthMeter');
     var roleMeter = root.querySelector('.meter-track[role=\"meter\"]');
@@ -845,7 +881,7 @@
     roleMeter.setAttribute('aria-valuenow', String(analysis.score));
     $('scoreOrbit').style.borderColor = color;
     $('emptyNote').hidden = true;
-    setText('analyzerStatus', analysis.risks.length ? analysis.risks.length + ' pattern flag' + (analysis.risks.length === 1 ? '' : 's') + ' to review' : 'No obvious patterns found');
+    setText('analyzerStatus', (analysis.risks.length ? analysis.risks.length + ' pattern flag' + (analysis.risks.length === 1 ? '' : 's') + ' to review' : 'No dominant pattern found') + (analysis.modelPartial ? ' · modeled ' + analysis.modelCoverage + ' of ' + analysis.modelTotal + ' code points' : ''));
     $('copyPassword').disabled = false;
     setText('charCount', countLabel(analysis.length, 'code point') + ' · ' + countLabel(password.length, 'UTF-16 code unit'));
     renderComposition(analysis); renderScoreBreakdown(analysis); renderWeaknesses(analysis); renderAnalysisInsights(analysis, password); renderRecommendations(analysis); updateScenarioTable();
@@ -960,10 +996,11 @@
       },
       entropyEstimate: {
         characterSetCeilingBits: Number(analysis.rawEntropy.toFixed(2)),
-      wordCombinationProxyBits: analysis.passphraseSearchBits ? Number(analysis.passphraseSearchBits.toFixed(2)) : null,
+        wordCombinationProxyBits: analysis.passphraseSearchBits ? Number(analysis.passphraseSearchBits.toFixed(2)) : null,
         modeledGuessabilityProxyBits: Number(analysis.guessabilityBits.toFixed(2)),
-        explanation: 'Theoretical character-class ceiling and heuristic guessability proxy. Manual password randomness, breach exposure, and actual guess rank cannot be determined from the string.'
+        explanation: 'Character-class ceiling plus a local pattern-sequence estimate. Manual password randomness, breach exposure, and actual guess rank cannot be determined from the string.'
       },
+      patternModel: { version: analysis.patternModelVersion, guessabilitySource: analysis.modelVersion, matchedSegments: analysis.modelMatches.length, modeledCodePoints: analysis.modelCoverage, totalCodePoints: analysis.modelTotal, partial: analysis.modelPartial },
       confidence: { label: analysis.confidence, explanation: analysis.confidenceDetail },
       structure: analysis.structure,
       weaknesses: analysis.risks.map(function (item) { return { finding: item.title, severity: item.severity, explanation: item.detail, guessingImpact: item.guessingImpact, recommendation: item.recommendation }; }),
@@ -973,7 +1010,7 @@
         var times = estimateTimes(analysis, scenario.rate);
         return { scenario: scenario.name, selected: scenario.selected, guessesPerSecond: scenario.rate, expectedTime: times ? times.expected : '—', worstCaseTime: times ? times.worst : '—', assumption: scenario.desc, methodContext: $('hashMethod').value };
       }),
-      assumptions: 'Expected time uses N/2 guesses and worst case uses N guesses inside the modeled candidate space. Actual outcomes depend on hardware, storage and hashing, rate limits, attacker wordlists, reuse, and other controls.'
+      assumptions: 'Expected time uses an N/2 candidate-rank simplification and worst case uses N within the modeled rank. These estimates are illustrations, not predictions. Actual outcomes depend on hardware, storage and hashing, rate limits, attacker wordlists, reuse, and other controls.'
     };
   }
 
@@ -1000,17 +1037,17 @@
       '',
       'ENTROPY ESTIMATES',
       'Character-set ceiling: ' + analysis.rawEntropy.toFixed(2) + ' bits',
-      'Modeled guessability proxy: ' + analysis.guessabilityBits.toFixed(2) + ' bits (low confidence for manual input)',
+      'Guessability estimate: ' + analysis.guessabilityBits.toFixed(2) + ' bits (' + analysis.modelVersion + '; ' + analysis.modelCoverage + '/' + analysis.modelTotal + ' code points covered)',
       'These are illustrative estimates, not guarantees.'
     ];
     lines.push('', 'FINDINGS');
-    if (!analysis.risks.length) lines.push('No obvious patterns detected by this local heuristic.');
+    if (!analysis.risks.length) lines.push('No obvious patterns were returned by the local sequence model.');
     analysis.risks.forEach(function (item) { lines.push('- ' + item.title + ' [' + item.severity + ']: ' + item.detail + ' Guessability effect: ' + item.guessingImpact + ' Improve: ' + item.recommendation); });
     lines.push('', 'RECOMMENDATIONS');
     recommendationsFor(analysis).forEach(function (item) { lines.push('- ' + item); });
     lines.push('', 'ESTIMATED GUESSING TIMES');
     scenarios().forEach(function (item) { var times = estimateTimes(analysis, item.rate); lines.push('- ' + item.name + (item.selected ? ' [selected]' : ' [not selected]') + ' — ' + formatRate(item.rate) + ' guesses/sec — expected ' + (times ? times.expected : '—') + ', worst case ' + (times ? times.worst : '—') + '. ' + item.desc); });
-    lines.push('', 'ASSUMPTIONS & LIMITATIONS', 'Expected search uses N/2 candidates and worst case uses N equally likely candidates within this heuristic modeled space. Actual results depend on hardware, password storage and hashing, rate limits, attacker wordlists, password reuse, and other controls. No cracking is performed.');
+    lines.push('', 'ASSUMPTIONS & LIMITATIONS', 'The expected-time estimate uses an N/2 candidate-rank simplification and the worst-case estimate uses N within the modeled rank. These are illustrations, not predictions. Actual results depend on hardware, password storage and hashing, rate limits, attacker wordlists, password reuse, and other controls. No cracking is performed.');
     return lines.join('\n');
   }
 
@@ -1112,7 +1149,7 @@
     options = options || {};
     var target = $('page-' + page);
     if (!target || page === currentPage) return;
-    if (currentPage === 'dashboard') clearAnalyzer();
+    if (currentPage === 'dashboard') { clearAnalyzer(); clearPersonalTerms(); }
     if (currentPage === 'compare') clearComparison();
     if (currentPage === 'studio' && !options.preserveStudio) clearGeneratorResults();
     if (currentPage === 'simulator' && simState === 'running') pauseSimulation(true);
@@ -1475,7 +1512,7 @@
     var title2 = document.createElement('strong'); title2.textContent = 'Findings'; card.appendChild(title2);
     var list = document.createElement('ul');
     if (!analysis.risks.length) {
-      var none = document.createElement('li'); none.textContent = 'No obvious heuristic patterns found.'; list.appendChild(none);
+      var none = document.createElement('li'); none.textContent = 'No dominant pattern was found by the local sequence model.'; list.appendChild(none);
     } else {
       analysis.risks.slice(0, 5).forEach(function (item) { var li = document.createElement('li'); li.textContent = item.title; list.appendChild(li); });
     }
@@ -1497,7 +1534,7 @@
     cardA.id = 'compareCardA'; cardB.id = 'compareCardB';
     $('compareCardA').replaceWith(cardA);
     $('compareCardB').replaceWith(cardB);
-    var higher = analysisA.score === analysisB.score ? 'Both candidates received the same score.' : (analysisA.score > analysisB.score ? 'Candidate A scored higher in this heuristic comparison.' : 'Candidate B scored higher in this heuristic comparison.');
+    var higher = analysisA.score === analysisB.score ? 'Both candidates received the same score.' : (analysisA.score > analysisB.score ? 'Candidate A scored higher in this local model comparison.' : 'Candidate B scored higher in this local model comparison.');
     var gap = Math.abs(analysisA.score - analysisB.score);
     $('comparisonTakeaway').innerHTML = '<strong>' + escapeHtml(higher) + '</strong><p>Score difference: ' + gap + ' points. A relative score is not a security verdict. Both estimates use the same selected pace of ' + escapeHtml(formatRate(rate)) + ' guesses per second and remain illustrative.</p>';
     root.hidden = false; $('emptyCompare').hidden = true;
@@ -1819,6 +1856,10 @@
       if (currentAnalysis) scheduleHistory(currentAnalysis);
       if ($('passwordInput').type === 'text') armRevealTimer($('passwordInput'), $('togglePassword'), 'Show password', 'Hide password');
     });
+    $('personalTerms').addEventListener('input', function () {
+      updatePersonalTermsStatus();
+      renderAnalysis($('passwordInput').value);
+    });
     $('togglePassword').addEventListener('click', function () {
       setFieldVisibility($('passwordInput'), $('togglePassword'), 'Show password', 'Hide password');
     });
@@ -2012,6 +2053,7 @@
         var field = $(id);
         if (field) { field.value = ''; field.type = 'password'; }
       });
+      clearPersonalTerms();
       var generated = $('generatedPasswords'); if (generated) generated.replaceChildren();
       var phrases = $('phraseResults'); if (phrases) phrases.replaceChildren();
     }
