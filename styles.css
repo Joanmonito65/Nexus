@@ -1466,6 +1466,7 @@ body.stopwatch-expanded-mode #app #timeStopwatchPanel .stopwatch-controls{
 .page-search-field input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font: 500 14px var(--font); }
 .page-search-field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb,var(--accent) 15%,transparent); }
 .page-search-results { display: grid; gap: 4px; max-height: min(54vh,460px); margin-top: 12px; overflow-y: auto; overscroll-behavior: contain; }
+.search-tool-results { margin-bottom: 12px; }
 .page-search-result { display: flex; width: 100%; min-height: 54px; align-items: center; gap: 12px; padding: 8px 10px; border: 1px solid transparent; border-radius: 11px; background: transparent; color: var(--ink); text-align: left; cursor: pointer; }
 .page-search-result:hover,.page-search-result.is-active,.page-search-result:focus-visible { border-color: color-mix(in srgb,var(--accent) 25%,var(--line)); outline: 0; background: color-mix(in srgb,var(--accent-soft) 52%,var(--surface)); }
 .page-search-result-icon { display: grid; width: 34px; height: 34px; flex: none; place-items: center; border-radius: 10px; background: var(--surface-2); color: var(--accent); }

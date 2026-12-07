@@ -17,12 +17,14 @@ const loadUI = () => {
     querySelector() { return null; }
   };
   const localStorage = {getItem() { return null; }, setItem() {}};
-  const window = {NEXUSTextCore: core};
+  const dispatched = [];
+  const window = {NEXUSTextCore: core, dispatchEvent(event) { dispatched.push(event); }};
   vm.runInNewContext(fs.readFileSync(path.join(project, 'text-tools.js'), 'utf8'), {
     window, document, localStorage, Intl, TextEncoder, TextDecoder, Blob, URL,
+    CustomEvent: class CustomEvent { constructor(type, init = {}) { this.type = type; this.detail = init.detail; } },
     navigator: {}, setTimeout, clearTimeout, console
   });
-  return {window, listeners, document};
+  return {window, listeners, document, dispatched};
 };
 
 test('Text module attaches one delegated listener per event and exposes its route API', () => {
@@ -30,6 +32,9 @@ test('Text module attaches one delegated listener per event and exposes its rout
   assert.deepEqual([...listeners.keys()].sort(), ['change', 'click', 'dragleave', 'dragover', 'drop', 'input']);
   for (const entries of listeners.values()) assert.equal(entries.length, 1);
   assert.deepEqual({...window.NEXUSTextTools.getState()}, {tool: 'overview', modes: 37, pinned: 0});
+  const searchEntries = window.NEXUSTextTools.getSearchEntries();
+  assert.equal(searchEntries.length, 15);
+  assert.ok(searchEntries.some(entry => entry.id === 'counter' && /character count/.test(entry.keywords)));
 });
 
 test('directory and all fifteen tool screens render their expected controls', () => {
@@ -41,7 +46,8 @@ test('directory and all fifteen tool screens render their expected controls', ()
     window.NEXUSTextTools.open(id);
     html = window.NEXUSTextTools.render();
     assert.match(html, /class="text-tool-page"/);
-    assert.match(html, /data-text-open="overview"/);
+    assert.match(html, /class="text-tool-title"/);
+    assert.doesNotMatch(html, /text-tool-breadcrumb/);
     assert.match(html, /id="nexusTextFile"/);
     assert.ok(html.length > 500, `${id} screen should contain a full tool view`);
   }
@@ -84,6 +90,9 @@ test('NEXUS route loads the Text module after its dependencies and precaches its
   assert.match(index, /data-nav="text"/);
   assert.match(app, /\['text','Text','document'\]/);
   assert.match(app, /text:\s*\(\)\s*=>\s*window\.NEXUSTextTools\?\.render\(\)/);
+  assert.match(app, /window\.NEXUSTextTools\?\.getSearchEntries\?\.\(\)/);
+  assert.match(app, /if\(entry\.textTool\)\{window\.NEXUSTextTools\?\.open\(entry\.textTool\);render\(\);\}/);
+  assert.match(app, /pageSearchEntries\(\)\.filter\(entry=>entry\.textTool\)/);
   for (const asset of ['text-tools.css', 'text-tools-core.js', 'text-tools.js']) assert.ok(worker.includes(`'./${asset}'`));
 });
 
@@ -128,4 +137,23 @@ test('shared import handler loads UTF-8 files into the active tool without execu
   assert.match(html,/&lt;script&gt;not-run\(\)&lt;\/script&gt;/);
   assert.match(status.textContent,/loaded in this tab/);
   assert.equal(fileInput.value,'');
+});
+
+test('opening a Text tool updates the global breadcrumb state', () => {
+  const {window, dispatched} = loadUI();
+  window.NEXUSTextTools.open('encoding');
+  assert.equal(dispatched.at(-1)?.type, 'nexus-text-tool-change');
+  assert.equal(dispatched.at(-1)?.detail.tool, 'encoding');
+  window.NEXUSTextTools.open('overview');
+  assert.equal(dispatched.at(-1)?.detail.tool, 'overview');
+});
+
+test('the app renders Text tool breadcrumbs in its top navigation', () => {
+  const app = fs.readFileSync(path.join(project, 'app.js'), 'utf8');
+  const shell = fs.readFileSync(path.join(project, 'index.html'), 'utf8');
+  assert.match(app, /activeTool=window\.NEXUSTextTools\?\.getState/);
+  assert.match(app, /label:'Text',route:\{section:'text',textTool:'overview'\}/);
+  assert.match(app, /data-breadcrumb-text-tool/);
+  assert.match(app, /nexus-text-tool-change',updateShell/);
+  assert.match(shell, /id="breadcrumbs"[\s\S]*id="globalSearch"/);
 });
