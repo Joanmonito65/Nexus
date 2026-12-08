@@ -1,5 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 
 global.window = {};
 require('../nexus-drive.js');
@@ -24,6 +26,7 @@ const makeApi = (items, filePreviews = {}) => {
     folderItemCount: id => items.filter(item => drive.folderOf(item) === id).length,
     filePreview: item => filePreviews[item.id] || null,
     isStarred: item => drive.starred(item),
+    folderPath: id => drive.folderPath(items, 'ws-a', id),
     bytesLabel: size => `${size} B`,
     date: value => String(value || 'No date').slice(0, 10),
     documentWords: html => ({ words: String(html).split(/\s+/).filter(Boolean).length, chars: String(html).length }),
@@ -195,5 +198,95 @@ test('Drive list columns default safely and accept a saved per-workspace selecti
   assert.match(custom, /2026-12-02/);
   assert.match(custom, /research, &lt;unsafe&gt;/);
   assert.doesNotMatch(custom, /drive-column-type|drive-column-location|drive-column-modified/);
+});
+
+test('Drive selection roots collapse selected descendants but retain separate branches', () => {
+  const items = [
+    { id: 'root', workspaceId: 'ws-a', type: 'folder', name: 'Project' },
+    { id: 'nested', workspaceId: 'ws-a', type: 'folder', name: 'Notes', parentId: 'root' },
+    { id: 'note', workspaceId: 'ws-a', type: 'note', name: 'Brief', driveFolderId: 'nested' },
+    { id: 'other', workspaceId: 'ws-a', type: 'document', name: 'Separate' },
+    { id: 'foreign', workspaceId: 'ws-b', type: 'note', name: 'Other workspace' }
+  ];
+  assert.deepEqual(drive.selectionRoots(items, 'ws-a', new Set(['root', 'nested', 'note', 'other', 'foreign'])).map(item => item.id), ['root', 'other']);
+});
+
+test('Trash selection collapses deleted folders and expands each batch once', () => {
+  const items = [
+    { id: 'folder', workspaceId: 'ws-a', type: 'folder', name: 'Project', deletedAt: 'now', driveTrashBatchId: 'batch-a' },
+    { id: 'nested-folder', workspaceId: 'ws-a', type: 'folder', name: 'Nested', parentId: 'folder', deletedAt: 'now', driveTrashBatchId: 'batch-a' },
+    { id: 'note', workspaceId: 'ws-a', type: 'note', name: 'Brief', driveFolderId: 'nested-folder', deletedAt: 'now', driveTrashBatchId: 'batch-a' },
+    { id: 'separate', workspaceId: 'ws-a', type: 'task', name: 'Task', deletedAt: 'now' },
+    { id: 'foreign', workspaceId: 'ws-b', type: 'note', name: 'Other workspace', deletedAt: 'now' }
+  ];
+  const roots = drive.trashSelectionRoots(items, 'ws-a', new Set(['folder', 'nested-folder', 'note', 'separate', 'foreign']));
+  assert.deepEqual(roots.map(item => item.id), ['folder', 'separate']);
+  assert.deepEqual(drive.trashBatchItems(items, 'ws-a', roots.map(item => item.id)).map(item => item.id), ['folder', 'nested-folder', 'note', 'separate']);
+  assert.deepEqual(drive.trashBatchItems(items, 'ws-a', ['note']).map(item => item.id), ['note']);
+});
+
+test('Selected export bundle includes folder contents, collection links, and required ancestors once', () => {
+  const items = [
+    { id: 'parent', workspaceId: 'ws-a', type: 'folder', name: 'Parent' },
+    { id: 'folder', workspaceId: 'ws-a', type: 'folder', name: 'Folder', parentId: 'parent' },
+    { id: 'nested-note', workspaceId: 'ws-a', type: 'note', name: 'Nested', driveFolderId: 'folder' },
+    { id: 'collection', workspaceId: 'ws-a', type: 'collection', name: 'Reading list', itemIds: ['nested-note', 'bookmark', 'foreign'] },
+    { id: 'bookmark', workspaceId: 'ws-a', type: 'bookmark', name: 'Link' },
+    { id: 'foreign', workspaceId: 'ws-b', type: 'note', name: 'Private' },
+    { id: 'deleted', workspaceId: 'ws-a', type: 'note', name: 'Deleted', deletedAt: 'now' }
+  ];
+  const bundle = drive.selectionBundleItems(items, 'ws-a', new Set(['folder', 'nested-note', 'collection', 'deleted']));
+  assert.deepEqual(bundle.map(item => item.id), ['folder', 'nested-note', 'collection', 'bookmark', 'parent']);
+  assert.equal(new Set(bundle.map(item => item.id)).size, bundle.length);
+  assert.doesNotMatch(JSON.stringify(bundle), /Private|Deleted/);
+});
+
+test('Folder locations show the complete path and terminate safely on cycles', () => {
+  const items = [
+    { id: 'one', workspaceId: 'ws-a', type: 'folder', name: 'Projects' },
+    { id: 'two', workspaceId: 'ws-a', type: 'folder', name: '2026', parentId: 'one' },
+    { id: 'cycle-a', workspaceId: 'ws-a', type: 'folder', name: 'A', parentId: 'cycle-b' },
+    { id: 'cycle-b', workspaceId: 'ws-a', type: 'folder', name: 'B', parentId: 'cycle-a' }
+  ];
+  assert.equal(drive.folderPath(items, 'ws-a', 'two'), 'My Drive / Projects / 2026');
+  assert.match(drive.folderPath(items, 'ws-a', 'cycle-a'), /^My Drive \/ (A|B) \/ (A|B)$/);
+  const nestedFile = { id: 'nested-file', workspaceId: 'ws-a', type: 'note', name: 'Inside', driveFolderId: 'two' };
+  const html = build([...items, nestedFile], { columns: ['location'], folderId: 'two' });
+  assert.match(html, /My Drive \/ Projects \/ 2026/);
+});
+
+test('Recently opened has a clear label and sorts by opening activity when selected', () => {
+  const items = [
+    { id: 'old-open', workspaceId: 'ws-a', type: 'note', name: 'Opened earlier', lastOpenedAt: '2026-12-01T10:00:00Z', updatedAt: '2026-12-04T10:00:00Z' },
+    { id: 'new-open', workspaceId: 'ws-a', type: 'note', name: 'Opened later', lastOpenedAt: '2026-12-03T10:00:00Z', updatedAt: '2026-12-02T10:00:00Z' },
+    { id: 'never-open', workspaceId: 'ws-a', type: 'note', name: 'Never opened', updatedAt: '2026-12-05T10:00:00Z' }
+  ];
+  const html = build(items, { scope: 'recent', sort: 'opened' });
+  assert.match(html, /Recently opened/);
+  assert.match(html, /aria-label="Recently opened in Drive"/);
+  assert.ok(html.indexOf('new-open') < html.indexOf('old-open'));
+  assert.doesNotMatch(html, /Never opened/);
+});
+
+test('Bulk action menu exposes dedicated compact rows for rename, duplicate, star, and export', () => {
+  const menu = drive.renderSelectionActionMenu(3, { escape, icon: name => `<svg data-icon="${name}"></svg>` });
+  assert.match(menu, /aria-label="Actions for 3 selected items"/);
+  for (const action of ['drive-selection-rename', 'drive-selection-duplicate', 'drive-selection-star', 'drive-selection-export']) {
+    assert.match(menu, new RegExp(`class="drive-action-item" data-action="${action}"`));
+  }
+  assert.equal((menu.match(/class="drive-action-item"/g) || []).length, 4);
+});
+
+test('App wires bulk Drive actions to deduplicated metadata and Trash transactions', () => {
+  const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+  for (const action of ['drive-selection-move', 'drive-selection-rename', 'drive-selection-duplicate', 'drive-selection-star', 'drive-selection-export']) {
+    assert.ok(app.includes("case'" + action + "'"), `Missing ${action} handler`);
+  }
+  assert.match(app, /const deleteTrashItems=async selected=>/);
+  assert.match(app, /db\.transaction\(\['items','blobs'\],'readwrite'\)/);
+  assert.match(app, /trashBatchItems\(state\.items,state\.workspaceId/);
+  assert.match(app, /lastOpenedAt:nowISO\(\)/);
+  assert.match(app, /driveSortDirection\|\|'desc'/);
+  assert.match(app, /target\.settings\|\|\{\}/);
 });
 
