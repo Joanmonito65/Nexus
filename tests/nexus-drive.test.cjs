@@ -159,3 +159,41 @@ test('Drive renders local file previews as inert escaped text and local media re
   assert.match(imageHtml, /Preview of snippet\.txt/);
 });
 
+test('Drive action menu uses compact dedicated rows rather than Home shortcut tiles', () => {
+  const item = { id: 'doc-1', workspaceId: 'ws-a', type: 'document', name: '<Brief>' };
+  const menu = drive.renderActionMenu(item, makeApi([item]));
+
+  assert.match(menu, /class="drive-action-menu" role="group"/);
+  assert.match(menu, /aria-label="Actions for &lt;Brief&gt;"/);
+  assert.match(menu, /class="drive-action-item" data-action="drive-open:doc-1"/);
+  assert.equal((menu.match(/class="drive-action-item"/g) || []).length, 7);
+  assert.doesNotMatch(menu, /class="shortcut"/);
+
+  const folderMenu = drive.renderActionMenu({ id: 'folder-1', type: 'folder', name: 'Folder' }, makeApi([]));
+  assert.equal((folderMenu.match(/class="drive-action-item"/g) || []).length, 6);
+  assert.doesNotMatch(folderMenu, /drive-export:folder-1/);
+});
+
+test('Drive list columns default safely and accept a saved per-workspace selection', () => {
+  const item = {
+    id: 'note-columns', workspaceId: 'ws-a', type: 'note', name: 'Research note',
+    createdAt: '2026-11-01T10:00:00.000Z', updatedAt: '2026-12-01T10:00:00.000Z',
+    lastOpenedAt: '2026-12-02T10:00:00.000Z', tags: ['research', '<unsafe>']
+  };
+  const defaults = build([item]);
+  assert.match(defaults, /drive-column-type/);
+  assert.match(defaults, /drive-column-location/);
+  assert.match(defaults, /drive-column-modified/);
+  assert.doesNotMatch(defaults, /drive-column-created/);
+
+  const custom = build([item], { columns: ['created', 'opened', 'tags'] });
+  assert.match(custom, /<th class="primary-cell">Name<\/th>/);
+  assert.match(custom, /drive-column-created/);
+  assert.match(custom, /drive-column-opened/);
+  assert.match(custom, /drive-column-tags/);
+  assert.match(custom, /2026-11-01/);
+  assert.match(custom, /2026-12-02/);
+  assert.match(custom, /research, &lt;unsafe&gt;/);
+  assert.doesNotMatch(custom, /drive-column-type|drive-column-location|drive-column-modified/);
+});
+

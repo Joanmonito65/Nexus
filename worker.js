@@ -20,6 +20,20 @@ const sha256 = async data => {
   const digest = await self.crypto.subtle.digest('SHA-256', data);
   return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
 };
+const sensitiveArchiveKey = /^(access.?token|refresh.?token|token|password|secret|credential|auth.?key)$/i;
+const sanitizeArchiveValue = (value, depth = 0) => {
+  if (depth > 64) throw new Error('Workspace data is nested too deeply to export safely.');
+  if (Array.isArray(value)) return value.map(item => sanitizeArchiveValue(item, depth + 1));
+  if (value && typeof value === 'object') {
+    const clean = {};
+    for (const [key, item] of Object.entries(value)) {
+      if (sensitiveArchiveKey.test(key) || key === '__proto__' || key === 'prototype' || key === 'constructor') continue;
+      clean[key] = sanitizeArchiveValue(item, depth + 1);
+    }
+    return clean;
+  }
+  return value;
+};
 const concat = chunks => {
   const result = new Uint8Array(chunks.reduce((total, chunk) => total + chunk.length, 0));
   let offset = 0;
@@ -83,8 +97,9 @@ self.onmessage = async event => {
   try {
     const request = event.data;
     if (request.kind === 'export') {
-      const workspace = request.workspace;
-      if (!workspace || workspace.format !== 'nexus-workspace' || workspace.version !== 1 || !Array.isArray(workspace.items)) throw new Error('This file is not a supported NEXUS workspace backup.');
+      const sourceWorkspace = request.workspace;
+      if (!sourceWorkspace || sourceWorkspace.format !== 'nexus-workspace' || sourceWorkspace.version !== 1 || !Array.isArray(sourceWorkspace.items)) throw new Error('This file is not a supported NEXUS workspace backup.');
+      const workspace = sanitizeArchiveValue(sourceWorkspace);
       if (workspace.items.length > 65533) throw new Error('This workspace has too many records for the current portable archive format.');
       const records = new Map();
       for (const item of workspace.items) {

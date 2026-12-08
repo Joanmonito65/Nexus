@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nexus-web-shell-v54';
+const CACHE_NAME = 'nexus-web-shell-v57';
 const APP_SHELL = [
   './',
   './index.html',
@@ -14,6 +14,7 @@ const APP_SHELL = [
   './nexus-drive.css',
   './nexus-drive.js',
   './drawing-format.js',
+  './workspace-import.js',
   './app.js',
   './vendor/zxcvbn.js',
   './password-brands.js',
