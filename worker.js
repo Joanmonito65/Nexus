@@ -52,16 +52,31 @@ const parseZip = bytes => {
   let offset = 0;
   while (offset + 4 <= bytes.length && view.getUint32(offset, true) === 0x04034b50) {
     if (offset + 30 > bytes.length) throw new Error('Archive is incomplete.');
-    const method = view.getUint16(offset + 8, true), expectedCrc = view.getUint32(offset + 14, true), size = view.getUint32(offset + 18, true);
+    if (files.size >= 65535) throw new Error('The archive contains too many entries.');
+    const flags = view.getUint16(offset + 6, true), method = view.getUint16(offset + 8, true), expectedCrc = view.getUint32(offset + 14, true), size = view.getUint32(offset + 18, true), compressedSize = view.getUint32(offset + 22, true);
     const nameLength = view.getUint16(offset + 26, true), extraLength = view.getUint16(offset + 28, true);
+    if (flags & 0x0009) throw new Error('Encrypted entries and streaming ZIP entries are not supported.');
     if (method !== 0) throw new Error('This archive uses compression not supported by this build.');
+    if (compressedSize !== size) throw new Error('The archive has an invalid stored entry size.');
+    if (offset + 30 + nameLength + extraLength > bytes.length) throw new Error('Archive entry header is truncated.');
     const name = decoder.decode(bytes.subarray(offset + 30, offset + 30 + nameLength));
     const start = offset + 30 + nameLength + extraLength, end = start + size;
     if (end > bytes.length) throw new Error('Archive entry is truncated.');
+    if (!name || files.has(name)) throw new Error('The archive contains an empty or duplicate entry name.');
     const content = bytes.slice(start, end);
     if (crc32(content) !== expectedCrc) throw new Error(`Integrity check failed for ${name}.`);
     files.set(name, content); offset = end;
   }
+  const eocdMin = Math.max(0, bytes.length - 22 - 65535);
+  let eocd = -1;
+  for (let i = bytes.length - 22; i >= eocdMin; i--) {
+    if (i + 22 <= bytes.length && view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0 || eocd + 22 > bytes.length) throw new Error('Archive directory is missing or incomplete.');
+  const commentLength = view.getUint16(eocd + 20, true), disk = view.getUint16(eocd + 4, true), directoryDisk = view.getUint16(eocd + 6, true);
+  const diskEntries = view.getUint16(eocd + 8, true), totalEntries = view.getUint16(eocd + 10, true), directorySize = view.getUint32(eocd + 12, true), directoryOffset = view.getUint32(eocd + 16, true);
+  if (eocd + 22 + commentLength !== bytes.length || disk !== 0 || directoryDisk !== 0 || diskEntries !== totalEntries || totalEntries !== files.size) throw new Error('Archive directory does not match its entries.');
+  if (directoryOffset !== offset || directoryOffset + directorySize !== eocd) throw new Error('Archive directory offsets are invalid.');
   return files;
 };
 self.onmessage = async event => {
@@ -69,12 +84,24 @@ self.onmessage = async event => {
     const request = event.data;
     if (request.kind === 'export') {
       const workspace = request.workspace;
+      if (!workspace || workspace.format !== 'nexus-workspace' || workspace.version !== 1 || !Array.isArray(workspace.items)) throw new Error('This file is not a supported NEXUS workspace backup.');
+      if (workspace.items.length > 65533) throw new Error('This workspace has too many records for the current portable archive format.');
+      const records = new Map();
+      for (const item of workspace.items) {
+        if (!item || typeof item.id !== 'string' || !item.id || records.has(item.id)) throw new Error('The workspace contains a missing or duplicate record ID.');
+        records.set(item.id, item);
+      }
       const entries = [], checks = [];
+      const fileIds = new Set();
       for (const file of request.fileEntries || []) {
+        if (!file || typeof file.id !== 'string' || records.get(file.id)?.type !== 'file' || fileIds.has(file.id)) throw new Error('The workspace contains an invalid or duplicate uploaded file reference.');
+        fileIds.add(file.id);
         const data = new Uint8Array(file.buffer), path = `files/${file.id}`;
+        records.get(file.id).size = data.length;
         entries.push({ name: path, data });
         checks.push({ id: file.id, path, size: data.length, sha256: await sha256(data) });
       }
+      if (workspace.items.some(item => item.type === 'file' && !fileIds.has(item.id))) throw new Error('The workspace backup is missing uploaded file content.');
       const workspaceBytes = encoder.encode(JSON.stringify(workspace));
       entries.unshift({ name: 'workspace.json', data: workspaceBytes });
       const manifest = {
@@ -100,13 +127,34 @@ self.onmessage = async event => {
         if (actual && actual !== expectedWorkspaceHash) throw new Error('Integrity check failed for workspace.json.');
       }
       const workspace = JSON.parse(decoder.decode(workspaceBytes)), fileEntries = [], transfer = [];
-      for (const entry of manifest.files || []) {
+      if (workspace.format !== 'nexus-workspace' || workspace.version !== 1 || !Array.isArray(workspace.items)) throw new Error('This file is not a supported NEXUS workspace backup.');
+      if (manifest.itemCount !== undefined && manifest.itemCount !== workspace.items.length) throw new Error('The archive record count does not match the workspace data.');
+      if (!Array.isArray(manifest.files)) throw new Error('The archive file list is missing or invalid.');
+      if (manifest.fileCount !== undefined && manifest.fileCount !== manifest.files.length) throw new Error('The archive file count does not match its manifest.');
+      const ids = new Set(), itemById = new Map();
+      for (const item of workspace.items) {
+        if (!item || typeof item !== 'object' || typeof item.id !== 'string' || !item.id || !/^[a-zA-Z0-9_-]{1,160}$/.test(item.id)) throw new Error('The backup contains a record with an invalid ID.');
+        if (ids.has(item.id)) throw new Error(`The backup contains duplicate record ID ${item.id}.`);
+        ids.add(item.id); itemById.set(item.id, item);
+      }
+      const fileIds = new Set(), paths = new Set();
+      for (const entry of manifest.files) {
+        if (!entry || typeof entry.id !== 'string' || typeof entry.path !== 'string' || entry.path !== `files/${entry.id}`) throw new Error('The archive contains an invalid file reference.');
+        if (fileIds.has(entry.id) || paths.has(entry.path)) throw new Error('The archive file list contains duplicate references.');
+        if (itemById.get(entry.id)?.type !== 'file') throw new Error(`The archive references unknown file ${entry.id}.`);
+        fileIds.add(entry.id); paths.add(entry.path);
         const bytes = files.get(entry.path);
         if (!bytes) throw new Error(`Missing file content for ${entry.id}.`);
+        if (entry.size !== undefined && entry.size !== bytes.length) throw new Error(`File size check failed for ${entry.path}.`);
+        const recordSize = Number(itemById.get(entry.id).size) || 0;
+        if (recordSize !== bytes.length) throw new Error(`Stored file size does not match workspace metadata for ${entry.path}.`);
         if (entry.sha256) { const actual = await sha256(bytes); if (actual && actual !== entry.sha256) throw new Error(`SHA-256 check failed for ${entry.path}.`); }
         const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
         fileEntries.push({ id: entry.id, buffer }); transfer.push(buffer);
       }
+      const workspaceFileIds = workspace.items.filter(item => item.type === 'file').map(item => item.id);
+      if (workspaceFileIds.some(id => !fileIds.has(id))) throw new Error('The archive is missing uploaded file content.');
+      for (const name of files.keys()) if (!['manifest.json', 'workspace.json'].includes(name) && !paths.has(name)) throw new Error(`The archive contains unlisted content: ${name}.`);
       self.postMessage({ ok: true, manifest, workspace, fileEntries }, transfer);
       return;
     }
