@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 global.window = {};
+require('../nexus-drive-previews.js');
 require('../nexus-drive.js');
 const drive = global.window.NEXUSDrive;
 
@@ -27,6 +28,7 @@ const makeApi = (items, filePreviews = {}) => {
     filePreview: item => filePreviews[item.id] || null,
     isStarred: item => drive.starred(item),
     folderPath: id => drive.folderPath(items, 'ws-a', id),
+    folderChildren: id => items.filter(item => !item.deletedAt && drive.folderOf(item) === id),
     bytesLabel: size => `${size} B`,
     date: value => String(value || 'No date').slice(0, 10),
     documentWords: html => ({ words: String(html).split(/\s+/).filter(Boolean).length, chars: String(html).length }),
@@ -288,5 +290,171 @@ test('App wires bulk Drive actions to deduplicated metadata and Trash transactio
   assert.match(app, /lastOpenedAt:nowISO\(\)/);
   assert.match(app, /driveSortDirection\|\|'desc'/);
   assert.match(app, /target\.settings\|\|\{\}/);
+  assert.match(app, /if\(driveRefreshId\)render\(\)/);
+  assert.ok(app.includes("kind:'loading'};render();try{"));
+  assert.ok(app.includes("driveFilePreview.updatedAt===(item.updatedAt||''))return;"));
+  assert.ok(app.includes("!/^data:image\\/(?:png|jpeg|gif|webp);base64,"));
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(html.indexOf('nexus-drive-previews.js') < html.indexOf('nexus-drive.js'));
+  const worker = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
+  assert.match(worker, /\.\/nexus-drive-previews\.js/);
+  assert.match(worker, /\.\/nexus-drive-previews\.css/);
+});
+
+test('Preview registry separates inexpensive list summaries from selected-item details', () => {
+  const items = Array.from({ length: 120 }, (_, index) => ({
+    id: `doc-${index}`, workspaceId: 'ws-a', type: 'document', name: `Document ${index}`,
+    updatedAt: '2026-12-01', content: `<p>${'Large workspace source '.repeat(1000)}</p>`
+  }));
+  const api = makeApi(items);
+  let documentWordScans = 0, drawingRenders = 0, filePreviewLoads = 0;
+  api.documentWords = () => { documentWordScans++; return { words: 0, chars: 0 }; };
+  api.drawingPreview = () => { drawingRenders++; return '<svg></svg>'; };
+  api.filePreview = () => { filePreviewLoads++; return null; };
+  const html = drive.render({ items, workspaceId: 'ws-a', scope: 'all', sort: 'name', view: 'list', api });
+  assert.match(html, /Document · Large workspace source/);
+  assert.equal(documentWordScans, 0);
+  assert.equal(drawingRenders, 0);
+  assert.equal(filePreviewLoads, 0);
+  assert.ok(Object.hasOwn(window.NEXUSDrivePreviews.registry, 'document'));
+  assert.ok(Object.hasOwn(window.NEXUSDrivePreviews.registry, 'spreadsheet'));
+  assert.ok(Object.hasOwn(window.NEXUSDrivePreviews.registry, 'presentation'));
+  assert.ok(Object.hasOwn(window.NEXUSDrivePreviews.registry, 'drawing'));
+});
+
+test('Document and note previews derive safe bounded excerpts from current source text', () => {
+  const doc = { id: 'doc-preview', workspaceId: 'ws-a', type: 'document', name: 'Report', content: '<h1>Quarterly update</h1><p>Results &amp; planning.</p><script>secret()</script>' };
+  const first = build([doc], { selectedId: doc.id, view: 'details' });
+  assert.match(first, /Quarterly update/);
+  assert.match(first, /Results &amp; planning/);
+  assert.doesNotMatch(first, /secret\(\)/);
+  doc.content = '<p>Revised source excerpt.</p>';
+  const edited = build([doc], { selectedId: doc.id, view: 'details' });
+  assert.match(edited, /Revised source excerpt/);
+  assert.doesNotMatch(edited, /Quarterly update/);
+  assert.match(edited, /words/);
+
+  const note = { id: 'note-preview', workspaceId: 'ws-a', type: 'note', name: 'Quick thought', content: 'First line\nSecond line', tags: ['idea'] };
+  const noteHtml = build([note], { selectedId: note.id, view: 'details' });
+  assert.match(noteHtml, /First line\nSecond line/);
+  assert.match(noteHtml, /idea/);
+});
+
+test('Spreadsheet preview shows active sheet details and escaped representative cells', () => {
+  const item = {
+    id: 'sheet-preview', workspaceId: 'ws-a', type: 'spreadsheet', name: 'Forecast', activeSheetId: 'q2',
+    sheets: [
+      { id: 'q1', name: 'Q1', cells: { A1: 'Old quarter' } },
+      { id: 'q2', name: 'Q2 actuals', cells: { A1: { display: 'Revenue' }, '0-1': '<script>bad</script>', B2: { formula: '=SUM(B3:B4)', result: 42 } } }
+    ]
+  };
+  const html = build([item], { selectedId: item.id, view: 'details' });
+  assert.match(html, /Q2 actuals/);
+  assert.match(html, /Revenue/);
+  assert.match(html, /42/);
+  assert.match(html, /5 rows and columns/);
+  assert.doesNotMatch(html, /<script>bad/);
+  assert.match(html, /2 sheets/);
+});
+
+test('Presentation thumbnail previews visible slides and excludes remote image loads', () => {
+  const item = { id: 'pres-preview', workspaceId: 'ws-a', type: 'presentation', name: 'Pitch', width: 1600, height: 900, slides: [
+    { title: 'Visible opening', body: 'A real subtitle', objects: [{ id: 'txt', type: 'text', text: 'Callout', x: 100, y: 200, width: 300, height: 100, style: { bold: true } }, { id: 'remote', type: 'image', url: 'https://example.invalid/track.png', x: 0, y: 0, width: 500, height: 400 }] },
+    { title: 'Hidden', body: 'Should not be in the thumbnail', hidden: true },
+    { title: 'Second visible', body: 'Content two' },
+    { title: 'Third visible', body: 'Content three' },
+    { title: 'Fourth visible', body: 'Content four' }
+  ] };
+  const html = build([item], { selectedId: item.id, view: 'details' });
+  assert.match(html, /Visible opening/);
+  assert.match(html, /Second visible/);
+  assert.match(html, /Third visible/);
+  assert.match(html, /Showing 3 of 5 slides/);
+  assert.doesNotMatch(html, /Should not be in the thumbnail|example\.invalid/);
+  assert.match(html, /<span class="drive-slide-object-placeholder"/);
+});
+
+test('Drawing preview is bounded and presents a clear partial-thumbnail note', () => {
+  const item = { id: 'draw-large', workspaceId: 'ws-a', type: 'drawing', name: 'Large map', canvas: { width: 1200, height: 800 }, layers: [{ visible: true, objects: Array.from({ length: 180 }, () => ({ type: 'rect' })) }] };
+  const api = makeApi([item]);
+  api.drawingPreview = (_drawing, limits) => {
+    assert.equal(limits.maxObjects, 100);
+    return { markup: '<svg viewBox="0 0 10 10"><rect width="5" height="5"/></svg>', total: 180, shown: 100, truncated: true };
+  };
+  const html = drive.render({ items: [item], workspaceId: 'ws-a', selectedId: item.id, view: 'details', api });
+  assert.match(html, /<svg viewBox="0 0 10 10"><rect/);
+  assert.match(html, /simplified to 100 of 180 objects/);
+  assert.match(html, /180 objects/);
+});
+
+test('Drawing preview snapshots bound geometry and accept only local raster data', () => {
+  const snapshot = window.NEXUSDrivePreviews.safeDrawingSnapshot({
+    canvas: { width: 900000, height: 800 },
+    layers: [{ visible: true, objects: [
+      { type: 'image', src: 'data:image/png;base64,AAAA" onload="alert(1)', x: '1" onload="x', y: 2, w: 40, h: 30 },
+      { type: 'path', points: Array.from({ length: 6100 }, () => ({ x: '2 onload', y: 4 })) }
+    ] }]
+  });
+  assert.equal(snapshot.drawing.canvas.width, 10000);
+  assert.equal(snapshot.drawing.layers[0].objects[0].type, 'rect');
+  assert.equal(Object.hasOwn(snapshot.drawing.layers[0].objects[0], 'src'), false);
+  assert.equal(snapshot.drawing.layers[0].objects[0].x, 0);
+  assert.equal(snapshot.drawing.layers[0].objects[1].points.length, 6000);
+  assert.equal(snapshot.drawing.layers[0].objects[1].points[0].x, 0);
+  assert.equal(snapshot.truncated, true);
+});
+
+test('Bookmark, collection, and folder details show source metadata and relationship fallbacks', () => {
+  const folder = { id: 'folder-details', workspaceId: 'ws-a', type: 'folder', name: 'References' };
+  const bookmark = { id: 'bookmark-details', workspaceId: 'ws-a', type: 'bookmark', name: 'NEXUS Docs', title: 'Guide', url: 'https://docs.example.org/start', description: 'Local preview description', folderId: folder.id, readingList: true };
+  const collection = { id: 'collection-details', workspaceId: 'ws-a', type: 'collection', name: 'Research', category: 'Studies', description: 'Related sources', itemIds: [bookmark.id, 'missing'] };
+  const items = [folder, bookmark, collection];
+  const bookmarkHtml = build(items, { selectedId: bookmark.id, view: 'details' });
+  assert.match(bookmarkHtml, /docs\.example\.org/);
+  assert.match(bookmarkHtml, /Local preview description/);
+  assert.match(bookmarkHtml, /favicon/);
+  const collectionHtml = build(items, { selectedId: collection.id, view: 'details' });
+  assert.match(collectionHtml, /Guide/);
+  assert.match(collectionHtml, /1 linked item is unavailable or deleted/);
+  const folderHtml = build(items, { selectedId: folder.id, view: 'details' });
+  assert.match(folderHtml, /NEXUS Docs/);
+  assert.match(folderHtml, /1 item in this folder/);
+});
+
+test('Bookmark uses only a locally stored safe raster icon and omits remote icon sources', () => {
+  const base = { id: 'bookmark-icon', workspaceId: 'ws-a', type: 'bookmark', name: 'Example', title: 'Example site', url: 'https://example.org', iconData: 'data:image/png;base64,iVBORw0KGgo=' };
+  const local = build([base], { selectedId: base.id, view: 'details' });
+  assert.match(local, /class="drive-bookmark-favicon" src="data:image\/png;base64,/);
+  assert.match(local, /locally stored site icon/);
+  const remote = build([{ ...base, id: 'bookmark-remote', iconData: '', faviconData: 'https:\/\/example.org\/favicon.ico' }], { selectedId: 'bookmark-remote', view: 'details' });
+  assert.doesNotMatch(remote, /example\.org\/favicon\.ico/);
+  assert.match(remote, /does not request a remote favicon/);
+});
+
+test('Malformed source records and failed type previews keep Drive usable with a fallback', () => {
+  const malformed = { id: 'broken-presentation', workspaceId: 'ws-a', type: 'presentation', name: 'Broken deck', slides: [null, { title: 'Still readable' }] };
+  const html = build([malformed], { selectedId: malformed.id, view: 'details' });
+  assert.match(html, /Still readable/);
+  const drawing = { id: 'broken-drawing', workspaceId: 'ws-a', type: 'drawing', name: 'Broken drawing', layers: [null] };
+  const api = makeApi([drawing]);
+  api.drawingPreview = () => { throw new Error('preview generator failure'); };
+  const drawingHtml = drive.render({ items: [drawing], workspaceId: 'ws-a', selectedId: drawing.id, scope: 'all', sort: 'name', view: 'details', api });
+  assert.match(drawingHtml, /Drawing preview unavailable/);
+});
+
+test('Unsupported file types have an actionable local download fallback', () => {
+  const file = { id: 'archive-file', workspaceId: 'ws-a', type: 'file', name: 'bundle.bin', mime: 'application/octet-stream', size: 800 };
+  const html = build([file], { selectedId: file.id, filePreviews: { [file.id]: { kind: 'unsupported' } } });
+  assert.match(html, /does not include an inline viewer/i);
+  assert.match(html, /data-action="drive-export:archive-file"/);
+  assert.match(html, /Download original/);
+});
+
+test('Preview panel and content samples have responsive, bounded layouts', () => {
+  const css = fs.readFileSync(path.join(__dirname, '..', 'nexus-drive-previews.css'), 'utf8');
+  assert.match(css, /@media\(max-width:760px\)/);
+  assert.match(css, /@media\(max-width:420px\)/);
+  assert.match(css, /max-height:220px/);
+  assert.match(css, /max-height:280px/);
 });
 

@@ -123,90 +123,8 @@
   const itemName = item => item?.name || item?.title || 'Untitled';
   const dateKey = value => value ? String(value).slice(0, 10) : '';
 
-  const shortText = (value, max = 180) => {
-    const text = String(value || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/gi, ' ')
-      .replace(/&amp;/gi, '&').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
-      .replace(/&quot;/gi, '"').replace(/&#39;/gi, "'").replace(/\s+/g, ' ').trim();
-    return text.length > max ? `${text.slice(0, max).trimEnd()}…` : text;
-  };
-
-  const itemSummary = (item, api) => {
-    if (item.type === 'file') return [item.mime || 'File', api.bytesLabel(item.size || 0)].filter(Boolean).join(' · ');
-    if (item.type === 'document') return `${api.documentWords(item.content || '').words} words · ${shortText(item.content, 145) || 'Empty document'}`;
-    if (item.type === 'spreadsheet') {
-      const sheets = Array.isArray(item.sheets) ? item.sheets : [];
-      const sheet = sheets.find(entry => entry.id === item.activeSheetId) || sheets[0];
-      const cells = sheet?.cells || item.cells || {};
-      let rows = 0, cols = 0;
-      for (const key of Object.keys(cells)) {
-        const match = key.match(/^(\d+)-(\d+)$/);
-        if (match) { rows = Math.max(rows, Number(match[1]) + 1); cols = Math.max(cols, Number(match[2]) + 1); }
-      }
-      return `${sheets.length || 1} sheet${(sheets.length || 1) === 1 ? '' : 's'} · ${rows} × ${cols} used cells`;
-    }
-    if (item.type === 'presentation') return `${(item.slides || []).length} slides · ${shortText(item.slides?.[0]?.title || item.slides?.[0]?.body, 120) || 'Blank presentation'}`;
-    if (item.type === 'drawing') {
-      const layers = item.layers || [];
-      const objects = layers.reduce((count, layer) => count + (layer.objects || []).length, 0);
-      return `${item.canvas?.width || 1000} × ${item.canvas?.height || 700} · ${objects} object${objects === 1 ? '' : 's'} · ${layers.length} layer${layers.length === 1 ? '' : 's'}`;
-    }
-    if (item.type === 'note') return shortText(item.content, 160) || 'Empty note';
-    if (item.type === 'bookmark') return [item.url, shortText(item.description || item.notes, 110)].filter(Boolean).join(' · ');
-    if (item.type === 'collection') return [item.category || 'Project space', `${(item.itemIds || []).length} linked items`, shortText(item.description, 90)].filter(Boolean).join(' · ');
-    if (item.type === 'folder') { const count = api.folderItemCount?.(item.id); return count == null ? 'Folder' : `Folder · ${count} item${count === 1 ? '' : 's'}`; }
-    return typeLabel(item.type, api.typeLabels);
-  };
-
-  const renderPreview = (item, api) => {
-    if (!item) return '<div class="drive-preview-empty">Select a file to see its details and preview.</div>';
-    const esc = api.escape;
-    const name = esc(itemName(item));
-    const summary = esc(itemSummary(item, api));
-    let content = '';
-    if (item.type === 'file') {
-      const preview = api.filePreview?.(item);
-      if (preview?.kind === 'image') content = `<div class="drive-file-image-preview"><img src="${esc(preview.url)}" alt="Preview of ${name}" loading="lazy"></div>`;
-      else if (preview?.kind === 'text') content = `<pre class="drive-file-text-preview">${esc(preview.text)}${preview.truncated ? '\n\n[Preview shortened. Open or download the file for the full text.]' : ''}</pre>`;
-      else if (preview?.kind === 'pdf') content = `<div class="drive-file-pdf-preview"><iframe src="${esc(preview.url)}" title="Preview of ${name}" loading="lazy"></iframe></div>`;
-      else if (preview?.kind === 'loading') content = '<div class="drive-preview-empty">Loading a local preview…</div>';
-      else if (preview?.kind === 'error') content = `<div class="info-callout warning">${esc(preview.message || 'This file preview is unavailable.')}</div>`;
-      else content = `<div class="drive-generic-preview"><span class="drive-preview-icon">${api.icon('file')}</span><span>${summary}</span></div>`;
-    } else if (item.type === 'document') {
-      content = `<div class="drive-document-preview">${esc(shortText(item.content, 650) || 'This document is empty.')}</div>`;
-    } else if (item.type === 'note') {
-      content = `<div class="drive-note-preview">${esc(shortText(item.content, 650) || 'This note is empty.')}</div>`;
-    } else if (item.type === 'spreadsheet') {
-      const sheets = Array.isArray(item.sheets) ? item.sheets : [];
-      const sheet = sheets.find(entry => entry.id === item.activeSheetId) || sheets[0];
-      const cells = sheet?.cells || item.cells || {};
-      const html = [];
-      for (let row = 0; row < 5; row++) {
-        html.push(`<tr>${Array.from({ length: 4 }, (_, col) => {
-          const cell = cells[`${row}-${col}`];
-          const value = cell && typeof cell === 'object' ? (cell.display ?? cell.value ?? cell.input ?? '') : cell ?? '';
-          return `<td>${esc(String(value).slice(0, 36))}</td>`;
-        }).join('')}</tr>`);
-      }
-      content = `<div class="drive-sheet-preview"><table aria-label="Spreadsheet sample">${html.join('')}</table></div>`;
-    } else if (item.type === 'presentation') {
-      const slides = (item.slides || []).slice(0, 3);
-      content = slides.length ? `<div class="drive-slide-preview">${slides.map((slide, index) => `<article><small>SLIDE ${index + 1}</small><strong>${esc(shortText(slide.title, 80) || `Slide ${index + 1}`)}</strong><p>${esc(shortText(slide.body, 130))}</p></article>`).join('')}</div>` : '<div class="drive-preview-empty">No slides to preview.</div>';
-    } else if (item.type === 'drawing') {
-      const drawing = api.drawingPreview?.(item);
-      content = drawing ? `<div class="drive-drawing-preview">${drawing}</div>` : `<div class="drive-generic-preview">${api.icon('draw')}<span>${summary}</span></div>`;
-    } else if (item.type === 'bookmark') {
-      content = `<div class="drive-bookmark-preview"><span class="drive-preview-icon">${api.icon('bookmark')}</span><strong>${esc(item.title || item.name || 'Saved link')}</strong><span class="drive-preview-url">${esc(item.url || '')}</span><p>${esc(shortText(item.description, 160))}</p></div>`;
-    } else if (item.type === 'collection') {
-      content = `<div class="drive-generic-preview"><span class="drive-preview-icon">${api.icon('collection')}</span><span>${summary}</span></div>`;
-    } else {
-      const fileIcon = item.type === 'folder' ? 'folder' : 'file';
-      content = `<div class="drive-generic-preview"><span class="drive-preview-icon">${api.icon(fileIcon)}</span><span>${summary}</span></div>`;
-    }
-    const folder = api.getItem(folderOf(item));
-    const tags = Array.isArray(item.tags) ? item.tags : [];
-    const folderActions = item.type === 'folder' ? `<button class="button button-small" data-action="drive-duplicate:${esc(item.id)}">${api.icon('files')}<span>Duplicate folder</span></button><button class="button button-small" data-action="drive-rename:${esc(item.id)}">${api.icon('edit')}<span>Rename</span></button><button class="button button-small button-danger" data-action="drive-delete:${esc(item.id)}">${api.icon('trash')}<span>Move to Trash</span></button>` : `<button class="button button-small" data-action="drive-duplicate:${esc(item.id)}">${api.icon('files')}<span>Duplicate</span></button><button class="button button-small" data-action="drive-export:${esc(item.id)}">${api.icon('download')}<span>Export</span></button>`;
-    return `<div class="drive-detail-head"><div><span class="drive-detail-type">${api.icon(api.iconForType(item.type))}<span>${esc(typeLabel(item.type, api.typeLabels))}</span></span><h2>${name}</h2><p>${summary}</p></div><button type="button" class="icon-button" data-action="drive-preview-close" aria-label="Close details">${api.icon('x')}</button></div>${content}<dl class="drive-metadata"><div><dt>Created</dt><dd>${esc(api.date(item.createdAt))}</dd></div><div><dt>Modified</dt><dd>${esc(api.date(item.updatedAt))}</dd></div><div><dt>Last opened</dt><dd>${esc(item.lastOpenedAt ? api.date(item.lastOpenedAt) : 'Not opened from Drive yet')}</dd></div><div><dt>Location</dt><dd>${esc(folder?.name || 'My Drive')}</dd></div>${item.type === 'file' ? `<div><dt>Format</dt><dd>${esc(item.mime || 'Unknown')} · ${esc(api.bytesLabel(item.size || 0))}</dd></div>` : ''}${item.type === 'document' ? `<div><dt>Characters</dt><dd>${api.documentWords(item.content || '').chars}</dd></div>` : ''}${item.type === 'presentation' ? `<div><dt>Slides</dt><dd>${(item.slides || []).length}</dd></div>` : ''}${item.type === 'drawing' ? `<div><dt>Canvas</dt><dd>${Number(item.canvas?.width) || 1000} × ${Number(item.canvas?.height) || 700}</dd></div>` : ''}${tags.length ? `<div class="drive-metadata-wide"><dt>Tags</dt><dd>${tags.map(tag => `<span class="drive-tag">${esc(tag)}</span>`).join('')}</dd></div>` : ''}</dl><div class="drive-detail-actions"><button class="button button-primary" data-action="${item.type === 'folder' ? 'drive-enter' : 'drive-open'}:${esc(item.id)}">${api.icon(item.type === 'folder' ? 'folder' : 'edit')}<span>${item.type === 'folder' ? 'Open folder' : item.type === 'file' ? 'Open preview' : 'Open in NEXUS'}</span></button><button class="button button-small" data-action="drive-move:${esc(item.id)}">${api.icon('folder')}<span>Move</span></button>${folderActions}</div>`;
-  };
+  const itemSummary=(item,api)=>window.NEXUSDrivePreviews?.summary(item,api)||typeLabel(item.type,api.typeLabels);
+  const renderPreview=(item,api)=>window.NEXUSDrivePreviews?.render(item,api)||'<div class="drive-preview-empty">Preview details are unavailable.</div>';
 
   const renderActionMenu = (item, api) => {
     if (!item || !api?.escape || !api?.icon) return '';
@@ -238,9 +156,18 @@
   };
 
   const render = options => {
-    const api = options.api;
-    const esc = api.escape;
+    const sourceApi = options.api;
     const all = (options.items || []).filter(item => !item.deletedAt && item.workspaceId === options.workspaceId && SUPPORTED_TYPES.has(item.type));
+    const childCounts = new Map(), childrenByFolder = new Map();
+    for (const item of all) {
+      const parentId = folderOf(item);
+      if (!parentId) continue;
+      childCounts.set(parentId, (childCounts.get(parentId) || 0) + 1);
+      if (!childrenByFolder.has(parentId)) childrenByFolder.set(parentId, []);
+      childrenByFolder.get(parentId).push(item);
+    }
+    const api = { ...sourceApi, folderOf, folderItemCount: id => childCounts.get(id) || 0, folderChildren: id => childrenByFolder.get(id) || [] };
+    const esc = api.escape;
     const query = String(options.query || '').trim().toLocaleLowerCase();
     const scope = options.scope || 'all';
     const folderId = options.folderId || null;
@@ -279,14 +206,15 @@
       return (left < right ? -1 : left > right ? 1 : 0) * direction;
     });
 
-    const counts = Object.fromEntries(['all', 'file', 'document', 'spreadsheet', 'presentation', 'drawing', 'note', 'bookmark', 'collection', 'folder'].map(type => [type, type === 'all' ? all.length : all.filter(item => item.type === type).length]));
+    const counts = Object.fromEntries(['all', 'file', 'document', 'spreadsheet', 'presentation', 'drawing', 'note', 'bookmark', 'collection', 'folder'].map(type => [type, type === 'all' ? all.length : 0]));
+    for (const item of all) if (Object.hasOwn(counts, item.type)) counts[item.type]++;
     const view = ['list', 'grid', 'compact', 'details'].includes(options.view) ? options.view : 'list';
     const requestedColumns = Array.isArray(options.columns)
       ? new Set(options.columns)
       : new Set(DRIVE_COLUMNS.filter(column => column.defaultVisible).map(column => column.key));
     const visibleColumns = DRIVE_COLUMNS.filter(column => column.key === 'name' || requestedColumns.has(column.key));
     const itemLocation = item => api.folderPath?.(folderOf(item)) || api.getItem(folderOf(item))?.name || 'My Drive';
-    const folderButton = item => `<button class="text-button drive-entry-name" data-action="drive-enter:${esc(item.id)}"><span class="drive-entry-icon">${api.icon('folder')}</span><span><strong>${esc(api.itemName(item))}</strong><small>Folder · ${api.itemCount(all.filter(child => folderOf(child) === item.id))} items</small></span></button>`;
+    const folderButton = item => `<button class="text-button drive-entry-name" data-action="drive-enter:${esc(item.id)}"><span class="drive-entry-icon">${api.icon('folder')}</span><span><strong>${esc(api.itemName(item))}</strong><small>Folder · ${api.folderItemCount(item.id)} items</small></span></button>`;
     const itemButton = item => `<button class="text-button drive-entry-name" data-action="drive-open:${esc(item.id)}" data-open-item="${esc(item.id)}"><span class="drive-entry-icon">${api.icon(api.iconForType(item.type))}</span><span><strong>${esc(api.itemName(item))}</strong><small>${esc(itemSummary(item, api))}</small></span></button>`;
     const actionButtons = item => `<div class="drive-row-actions"><button class="icon-button" data-action="drive-preview:${esc(item.id)}" aria-label="Details for ${esc(api.itemName(item))}" title="Details">${api.icon('info')}</button><button class="icon-button ${api.isStarred(item) ? 'is-starred' : ''}" data-action="drive-star:${esc(item.id)}" aria-label="${api.isStarred(item) ? 'Unstar' : 'Star'} ${esc(api.itemName(item))}" title="${api.isStarred(item) ? 'Unstar' : 'Star'}">${api.icon('star')}</button><button class="icon-button" data-action="drive-more:${esc(item.id)}" aria-label="More actions for ${esc(api.itemName(item))}" title="More actions">${api.icon('more')}</button></div>`;
     const columnCell = (column, item) => {
