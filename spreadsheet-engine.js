@@ -175,5 +175,33 @@
       const c=absCol?colToNumber(col):colToNumber(col)+colDelta,r=absRow?Number(row):Number(row)+rowDelta;if(c<1||r<1)return '#REF!';return `${sheet||''}${absCol?'$':''}${numberToCol(c)}${absRow?'$':''}${r}`;
     })).join('');
   };
-  return { colToNumber, numberToCol, parseAddress, addressOf, toCellMap, normalizeWorkbook, evaluate, translateFormula, parse };
+  const toCsv = (source, sheetId) => {
+    if (!source || typeof source !== 'object') throw new Error('There is no spreadsheet data to export.');
+    const workbook = normalizeWorkbook(structuredClone(source));
+    const sheet = workbook.sheets.find(entry => entry.id === (sheetId || workbook.activeSheetId)) || workbook.sheets.find(entry => !entry.hidden) || workbook.sheets[0];
+    if (!sheet) throw new Error('This workbook has no sheet to export.');
+    let maxRow = 0, maxCol = 0;
+    for (const key of Object.keys(sheet.cells || {})) {
+      const address = parseAddress(key);
+      if (!address) continue;
+      maxRow = Math.max(maxRow, address.row);
+      maxCol = Math.max(maxCol, address.col);
+    }
+    if (!maxRow || !maxCol) return '';
+    if (maxRow > 10000 || maxCol > 1000 || maxRow * maxCol > 1_000_000) {
+      throw new Error('This sheet is too large for a CSV export (limit: 1,000,000 cells). Use a full NEXUS workspace backup to preserve the workbook.');
+    }
+    const quote = value => `"${String(value ?? '').replace(/"/g, '""')}"`;
+    const rows = [];
+    for (let row = 1; row <= maxRow; row++) {
+      const values = [];
+      for (let col = 1; col <= maxCol; col++) {
+        const address = addressOf(row, col);
+        values.push(quote(evaluate(sheet.cells[address], workbook, sheet.id, address)));
+      }
+      rows.push(values.join(','));
+    }
+    return rows.join('\r\n');
+  };
+  return { colToNumber, numberToCol, parseAddress, addressOf, toCellMap, normalizeWorkbook, evaluate, translateFormula, toCsv, parse };
 });

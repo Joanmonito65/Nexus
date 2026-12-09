@@ -126,16 +126,31 @@
   const itemSummary=(item,api)=>window.NEXUSDrivePreviews?.summary(item,api)||typeLabel(item.type,api.typeLabels);
   const renderPreview=(item,api)=>window.NEXUSDrivePreviews?.render(item,api)||'<div class="drive-preview-empty">Preview details are unavailable.</div>';
 
+  const exportActionDetails = item => {
+    switch (item?.type) {
+      case 'file': return ['Download original', 'Download the uploaded file'];
+      case 'document': return ['Download HTML', 'Formatted copy; not a native NEXUS document backup'];
+      case 'note': return ['Download TXT', 'Plain-text copy; not a full NEXUS workspace backup'];
+      case 'spreadsheet': return ['Download CSV', 'Active sheet values; workbook formatting and other sheets are not included'];
+      case 'presentation': return ['Export NEXUS JSON', 'Editable presentation file that can be imported into NEXUS'];
+      case 'drawing': return ['Export NEXUS JSON', 'Editable drawing file that can be imported into NEXUS'];
+      case 'bookmark':
+      case 'collection': return ['Download JSON', 'Data copy; not a workspace restore archive'];
+      default: return ['Download copy', 'Download a copy of this item'];
+    }
+  };
+
   const renderActionMenu = (item, api) => {
     if (!item || !api?.escape || !api?.icon) return '';
     const esc = api.escape;
+    const [exportLabel, exportDescription] = exportActionDetails(item);
     const actions = [
       ['drive-open', 'Open', 'Open this item in NEXUS', 'edit'],
       ['drive-preview', 'Details', 'View metadata and a preview', 'info'],
       ['drive-rename', 'Rename', 'Change the item name', 'edit'],
       ['drive-move', 'Move', 'Choose a Drive folder', 'folder'],
       ['drive-duplicate', 'Duplicate', 'Make a local copy', 'files'],
-      ...(item.type === 'folder' ? [] : [['drive-export', 'Export', 'Download a copy', 'download']]),
+      ...(item.type === 'folder' ? [] : [['drive-export', exportLabel, exportDescription, 'download']]),
       ['drive-delete', 'Move to Trash', 'Restore it later from Trash', 'trash']
     ];
     return `<div class="drive-action-menu" role="group" aria-label="Actions for ${esc(itemName(item))}">${actions.map(([key, label, description, icon]) =>

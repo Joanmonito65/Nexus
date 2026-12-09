@@ -59,6 +59,15 @@ test('Drive renders supported workspace records without copying their IDs', () =
   assert.doesNotMatch(html, /Plan task|Other workspace/);
 });
 
+test('Drive identifies editable NEXUS exports separately from limited file copies', () => {
+  const presentation = drive.renderActionMenu({ id: 'deck', workspaceId: 'ws-a', type: 'presentation', name: 'Deck' }, makeApi([]));
+  const spreadsheet = drive.renderActionMenu({ id: 'sheet', workspaceId: 'ws-a', type: 'spreadsheet', name: 'Budget' }, makeApi([]));
+  assert.match(presentation, /Export NEXUS JSON/);
+  assert.match(presentation, /Editable presentation file that can be imported into NEXUS/);
+  assert.match(spreadsheet, /Download CSV/);
+  assert.match(spreadsheet, /Active sheet values; workbook formatting and other sheets are not included/);
+});
+
 test('Drive folder mapping does not confuse nested collections with folders', () => {
   assert.equal(drive.folderOf({ type: 'file', parentId: 'folder-a' }), 'folder-a');
   assert.equal(drive.folderOf({ type: 'bookmark', folderId: 'folder-b' }), 'folder-b');
