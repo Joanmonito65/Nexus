@@ -2036,3 +2036,152 @@ input[type="range"]:disabled{cursor:not-allowed;opacity:.5;}
 .slide-native-resize-handle::after{content:"";display:block;width:14px;height:14px;border:2px solid var(--surface);border-radius:50%;background:var(--accent);box-shadow:0 1px 6px #0008;transition:transform .12s,background .12s}
 .slide-native-resize-handle:hover::after,.slide-native-resize-handle:focus-visible::after{transform:scale(1.2);background:var(--accent-2)}
 @media(max-width:560px){.slide-native-resize-handle{width:30px;height:30px}.slide-native-resize-handle::after{width:15px;height:15px}}
+
+
+/* Clock fullscreen: show only the clock and keep it centered in the actual viewport. */
+:is(html:fullscreen body.time-clock-fullscreen-mode, body.time-clock-expanded-mode) #app .sidebar,
+:is(html:fullscreen body.time-clock-fullscreen-mode, body.time-clock-expanded-mode) #app .topbar,
+:is(html:fullscreen body.time-clock-fullscreen-mode, body.time-clock-expanded-mode) #app .privacy-notice,
+:is(html:fullscreen body.time-clock-fullscreen-mode, body.time-clock-expanded-mode) #app .mobile-nav,
+:is(html:fullscreen body.time-clock-fullscreen-mode, body.time-clock-expanded-mode) #app .mobile-shade {
+  display: none !important;
+}
+:is(html:fullscreen body.time-clock-fullscreen-mode, body.time-clock-expanded-mode) {
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--bg);
+}
+:is(html:fullscreen body.time-clock-fullscreen-mode, body.time-clock-expanded-mode) #app {
+  width: 100vw;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+:is(html:fullscreen body.time-clock-fullscreen-mode, body.time-clock-expanded-mode) #app .main-shell {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  width: 100vw;
+  height: 100dvh;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+:is(html:fullscreen body.time-clock-fullscreen-mode, body.time-clock-expanded-mode) #app #content {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  height: 100dvh;
+  min-height: 0;
+  max-width: none;
+  margin: 0;
+  padding: clamp(12px, 3vw, 32px);
+  overflow: hidden;
+}
+:is(html:fullscreen body.time-clock-fullscreen-mode, body.time-clock-expanded-mode) #app #content > .page-heading,
+:is(html:fullscreen body.time-clock-fullscreen-mode, body.time-clock-expanded-mode) #app .time-page > .page-heading,
+:is(html:fullscreen body.time-clock-fullscreen-mode, body.time-clock-expanded-mode) #app .time-page > .time-tabs,
+:is(html:fullscreen body.time-clock-fullscreen-mode, body.time-clock-expanded-mode) #app .time-page > *:not(.time-hero) {
+  display: none !important;
+}
+:is(html:fullscreen body.time-clock-fullscreen-mode, body.time-clock-expanded-mode) #app .time-page {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+:is(html:fullscreen body.time-clock-fullscreen-mode, body.time-clock-expanded-mode) #app .time-hero {
+  position: relative;
+  box-sizing: border-box;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: clamp(16px, 4vw, 52px);
+  border: 1px solid var(--line);
+  border-radius: clamp(18px, 3vw, 36px);
+  background: radial-gradient(ellipse at 50% 25%, color-mix(in srgb, var(--accent) 15%, var(--bg)) 0, var(--bg) 72%);
+  text-align: center;
+}
+:is(html:fullscreen body.time-clock-fullscreen-mode, body.time-clock-expanded-mode) #app .time-hero > div:first-child {
+  width: 100%;
+  min-width: 0;
+  margin: 0 auto;
+}
+:is(html:fullscreen body.time-clock-fullscreen-mode, body.time-clock-expanded-mode) #app .time-hero-clock {
+  width: 100%;
+  max-width: 100%;
+  font-size: clamp(28px, min(15vw, 20vh), 220px);
+  line-height: 1;
+  letter-spacing: -.06em;
+  white-space: nowrap;
+  text-align: center;
+}
+:is(html:fullscreen body.time-clock-fullscreen-mode, body.time-clock-expanded-mode) #app .time-hero-date {
+  margin-top: clamp(10px, 2vh, 22px);
+  font-size: clamp(13px, 1.8vw, 22px);
+}
+:is(html:fullscreen body.time-clock-fullscreen-mode, body.time-clock-expanded-mode) #app .time-hero-actions {
+  position: absolute;
+  right: max(14px, env(safe-area-inset-right, 0px));
+  bottom: max(14px, env(safe-area-inset-bottom, 0px));
+  justify-content: flex-end;
+}
+:is(html:fullscreen body.time-clock-fullscreen-mode, body.time-clock-expanded-mode) #app .time-hero-actions > button:not([data-action="time-clock-fullscreen"]) {
+  display: none !important;
+}
+:is(html:fullscreen body.time-clock-fullscreen-mode, body.time-clock-expanded-mode) #app .time-hero-actions > [data-action="time-clock-fullscreen"] {
+  min-height: 40px;
+}
+:is(html:fullscreen body.time-clock-fullscreen-mode, body.time-clock-expanded-mode) #app .time-hero[data-burn-in="true"] > div:first-child {
+  animation: nexus-clock-drift 11s ease-in-out infinite alternate;
+}
+@media (max-width: 540px) {
+  :is(html:fullscreen body.time-clock-fullscreen-mode, body.time-clock-expanded-mode) #app #content { padding: 10px; }
+  :is(html:fullscreen body.time-clock-fullscreen-mode, body.time-clock-expanded-mode) #app .time-hero {
+    padding: 16px;
+    border-radius: 18px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(html:fullscreen body.time-clock-fullscreen-mode, body.time-clock-expanded-mode) #app .time-hero[data-burn-in="true"] > div:first-child {
+    animation: none;
+  }
+}
+
+/* Keep sidebar labels from being compressed into multiple lines during resizing. */
+:root[data-dashboard-resizing="true"] .sidebar,
+:root[data-dashboard-resizing="true"] .main-shell,
+:root[data-dashboard-resizing="true"] .navigation,
+:root[data-dashboard-resizing="true"] .nav-item,
+:root[data-dashboard-resizing="true"] .workspace-switch {
+  transition: none !important;
+}
+:root[data-dashboard-resizing="true"] .sidebar {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.sidebar .workspace-switch,
+.sidebar .navigation,
+.sidebar .nav-item {
+  min-width: 0;
+  max-width: 100%;
+}
+.sidebar .workspace-label small,
+.sidebar .nav-item > span:not(.nav-icon) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
