@@ -11,6 +11,10 @@
     if (/^#[0-9a-f]{3}$/i.test(text)) return '#' + [...text.slice(1)].map(part => part + part).join('').toLowerCase();
     return fallback;
   };
+  const normalizeCrop = crop => {
+    const x = clamp(crop?.x, 0, 0.95, 0), y = clamp(crop?.y, 0, 0.95, 0);
+    return { x, y, w: clamp(crop?.w, 0.05, 1 - x, 1 - x), h: clamp(crop?.h, 0.05, 1 - y, 1 - y) };
+  };
   const imageData = source => {
     const match = /^data:image\/(png|jpeg|gif|webp);base64,([a-z0-9+/]*={0,2})$/i.exec(String(source || ''));
     if (!match || match[2].length > 12 * 1024 * 1024 || match[2].length % 4 === 1) throw new Error('A drawing image is invalid or exceeds the 9 MB image limit.');
@@ -76,6 +80,7 @@
         }
         if (object.type === 'image') {
           next.src = imageData(object.src);
+          next.crop = normalizeCrop(object.crop);
           imageBytes += Math.floor((next.src.length - next.src.indexOf(',') - 1) * 3 / 4);
           if (imageBytes > 24 * 1024 * 1024) throw new Error('The drawing images exceed the 24 MB total import limit.');
         }

@@ -58,3 +58,31 @@
 .drawing-bubble-align{width:78px;padding-inline:4px}
 .drawing-bubble-align select{width:100%;max-width:none}
 @media(max-width:560px){.drawing-text-toolbar-floating .presentation-text-font-control .nexus-select{width:76px;min-width:70px;max-width:76px}.drawing-bubble-size{width:48px}.drawing-bubble-size input{width:100%}.drawing-bubble-color{width:32px}.drawing-bubble-color input{width:24px}.drawing-bubble-align{width:58px}.drawing-bubble-align select{padding-inline:4px;font-size:9px}}
+
+/* Canvas navigation, cropping, and selection tools */
+.drawing-toolbar{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;max-width:100%;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.drawing-toolbar>*{flex:none}
+.drawing-toolbar .button-small{flex:none;min-height:30px;padding:0 9px;border-radius:8px}
+.drawing-toolbar .button-small.is-active{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.drawing-name-row{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name status" "actions actions";align-items:center;justify-content:stretch;gap:8px;min-width:0}
+.drawing-name-row>.form-field{grid-area:name;width:100%;min-width:0;margin:0}
+.drawing-name-row>.save-indicator{grid-area:status;justify-self:end}
+.drawing-name-row>.editor-primary-actions{grid-area:actions;display:flex;align-items:center;justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto;max-width:100%;width:100%;min-width:0;padding:2px 0;scrollbar-width:thin}
+.drawing-name-row>.editor-primary-actions>*{flex:none}
+.drawing-name-row>.editor-primary-actions .button{min-height:34px}
+.drawing-name-row>.editor-primary-actions .icon-button{width:36px;height:36px;flex:none}
+.drawing-crop-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 9px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2);color:var(--ink-2);font-size:10px}
+.drawing-crop-tools strong{color:var(--ink);font-size:11px}
+.drawing-crop-tools label{display:inline-flex;align-items:center;gap:4px}
+.drawing-crop-tools input{width:58px;height:29px;padding:0 5px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--ink);font-size:11px}
+.drawing-crop-tools small{color:var(--ink-3);font-size:10px}
+.drawing-crop-tools.hidden{display:none!important}
+.drawing-canvas-scroll{display:flex;align-items:safe center;justify-content:safe center;cursor:default}
+.drawing-canvas-scroll.is-pan-ready{cursor:grab}
+.drawing-canvas-scroll.is-panning{cursor:grabbing;user-select:none}
+.drawing-canvas-frame{min-width:0;min-height:0;flex:none}
+.drawing-canvas-frame svg{width:100%;height:100%}
+.drawing-guides path{vector-effect:non-scaling-stroke}
+.drawing-marquee{vector-effect:non-scaling-stroke}
+.drawing-image-crop-outline{vector-effect:non-scaling-stroke;stroke-dasharray:4 3}
+@media(max-width:760px){.drawing-name-row{grid-template-columns:minmax(0,1fr) auto;gap:6px}.drawing-name-row>.form-field{width:100%;min-width:0}.drawing-name-row>.save-indicator{justify-self:end;font-size:10px}.drawing-name-row>.editor-primary-actions .button{min-height:40px}.drawing-name-row>.editor-primary-actions .icon-button{width:40px;height:40px}.drawing-workspace{grid-template-rows:auto minmax(36vh,1fr);align-content:start}.drawing-crop-tools{gap:5px}.drawing-crop-tools input{width:50px}.drawing-crop-tools small{flex-basis:100%}.drawing-canvas-scroll{justify-content:flex-start;scrollbar-width:thin}.drawing-status{align-items:flex-start;flex-direction:column;gap:4px}.drawing-status>*{min-width:0;max-width:100%;overflow-wrap:anywhere}}

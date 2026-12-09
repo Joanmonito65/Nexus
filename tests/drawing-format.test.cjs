@@ -38,6 +38,17 @@ test('editable drawing import preserves content while assigning fresh safe IDs',
   assert.ok(imported.layers[0].objects.every(object => !String(object.id).endsWith('-old')));
 });
 
+test('editable drawing import preserves and bounds non-destructive image crop data', () => {
+  const imported = makeFormat()(drawingFile({ name: 'Cropped image', canvas: { width: 800, height: 600 }, layers: [
+    { id: 'layer-image', objects: [{ type: 'image', src: 'data:image/png;base64,iVBORw0KGgo=', crop: { x: 0.2, y: 0.1, w: 0.5, h: 0.6 } }] }
+  ] }));
+  assert.deepEqual({ ...imported.layers[0].objects[0].crop }, { x: 0.2, y: 0.1, w: 0.5, h: 0.6 });
+  const oldFile = makeFormat()(drawingFile({ name: 'Older image', canvas: { width: 800, height: 600 }, layers: [
+    { id: 'layer-old-image', objects: [{ type: 'image', src: 'data:image/png;base64,iVBORw0KGgo=' }] }
+  ] }));
+  assert.deepEqual({ ...oldFile.layers[0].objects[0].crop }, { x: 0, y: 0, w: 1, h: 1 });
+});
+
 test('drawing import rejects malformed, unsupported, and unsafe embedded content', () => {
   const importText = makeFormat();
   assert.throws(() => importText('{'), /valid JSON/i);
@@ -71,4 +82,27 @@ test('editable drawing import and export are connected to the native Drawings se
   assert.match(appSource, /case'drawing-import': chooseDrawingImport\(\)/);
   assert.match(appSource, /drawing-export:nexus/);
   assert.match(appSource, /window\.NEXUSDrawingFormat\?\.importText/);
+});
+
+test('drawing refresh preserves editor actions and save feedback', () => {
+  assert.match(appSource, /const refreshDrawingStudio=\(\)=>\{[^\n]*oldActions=\$\('\.editor-primary-actions'\)/);
+  assert.match(appSource, /newStatus\.insertAdjacentHTML\('afterend',actionMarkup\)/);
+});
+
+test('rendered exports include the canvas grid but omit hidden layers, guides, and selection overlays', () => {
+  assert.match(appSource, /filter\(layer=>layer\.visible!==false\)\.map\(layer=>/);
+  assert.match(appSource, /const grid=c\.grid\?/);
+  assert.match(appSource, /const guides=!exporting&&drawingUi\?\.guides/);
+  assert.match(appSource, /const exportDrawing=async format=>[\s\S]*?const svg=drawingSvgMarkup\(drawing,true\)/);
+});
+
+test('Drawing Studio exposes pan, fit zoom, snap guides, crop, and print actions', () => {
+  for (const action of ['drawing-zoom-fit', 'drawing-zoom-actual', 'drawing-pan-toggle', 'drawing-crop-reset', 'drawing-print']) {
+    assert.ok(appSource.includes('data-action="' + action + '"'), action + ' should be available in the editor');
+    assert.ok(appSource.includes("case'" + action + "':" ) || appSource.includes("'" + action + "'"), action + ' should have an action handler');
+  }
+  assert.match(appSource, /id="drawingSnap"/);
+  assert.match(appSource, /id="drawingGuides"/);
+  assert.match(appSource, /id="drawingCropTools"/);
+  assert.match(appSource, /const printDrawingAsPdf=async/);
 });
