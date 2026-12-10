@@ -1810,6 +1810,27 @@ body.stopwatch-expanded-mode #app #timeStopwatchPanel .stopwatch-controls{
 
 :root[data-dashboard-mode="compact"][data-dashboard-position="left"] .brand,:root[data-dashboard-mode="compact"][data-dashboard-position="right"] .brand{width:100%;justify-content:center;margin:0 0 9px;padding:0}
 
+/* Intermediate dashboard widths keep labels readable and progressively reveal room instead of jumping from icons to full navigation. */
+@media(min-width:761px){
+  :root[data-dashboard-mode="adaptive"][data-dashboard-position="left"] .sidebar,:root[data-dashboard-mode="adaptive"][data-dashboard-position="right"] .sidebar{padding:14px 7px 12px}
+  :root[data-dashboard-mode="adaptive"][data-dashboard-position="left"] .brand,:root[data-dashboard-mode="adaptive"][data-dashboard-position="right"] .brand{gap:6px;margin:0 0 13px;padding:0 3px}
+  :root[data-dashboard-mode="adaptive"][data-dashboard-position="left"] .brand-name,:root[data-dashboard-mode="adaptive"][data-dashboard-position="right"] .brand-name{font-size:12px;letter-spacing:.08em}
+  :root[data-dashboard-mode="adaptive"][data-dashboard-position="left"] .edition,:root[data-dashboard-mode="adaptive"][data-dashboard-position="right"] .edition{display:none}
+  :root[data-dashboard-mode="adaptive"][data-dashboard-position="left"] .workspace-switch,:root[data-dashboard-mode="adaptive"][data-dashboard-position="right"] .workspace-switch{gap:5px;margin:0 0 12px;padding:6px;min-width:0}
+  :root[data-dashboard-mode="adaptive"][data-dashboard-position="left"] .workspace-avatar,:root[data-dashboard-mode="adaptive"][data-dashboard-position="right"] .workspace-avatar{width:25px;height:25px;flex:0 0 25px}
+  :root[data-dashboard-mode="adaptive"][data-dashboard-position="left"] .workspace-label,:root[data-dashboard-mode="adaptive"][data-dashboard-position="right"] .workspace-label{min-width:0}
+  :root[data-dashboard-mode="adaptive"][data-dashboard-position="left"] .workspace-label small,:root[data-dashboard-mode="adaptive"][data-dashboard-position="right"] .workspace-label small,:root[data-dashboard-mode="adaptive"][data-dashboard-position="left"] .workspace-switch>.chevron,:root[data-dashboard-mode="adaptive"][data-dashboard-position="right"] .workspace-switch>.chevron{display:none}
+  :root[data-dashboard-mode="adaptive"][data-dashboard-position="left"] .nav-section,:root[data-dashboard-mode="adaptive"][data-dashboard-position="right"] .nav-section{margin:11px 4px 5px;font-size:8px;letter-spacing:.07em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  :root[data-dashboard-mode="adaptive"][data-dashboard-position="left"] .nav-item,:root[data-dashboard-mode="adaptive"][data-dashboard-position="right"] .nav-item{height:35px;gap:6px;padding:0 6px;font-size:10px}
+  :root[data-dashboard-mode="adaptive"][data-dashboard-position="left"] .nav-item>span:not(.nav-icon),:root[data-dashboard-mode="adaptive"][data-dashboard-position="right"] .nav-item>span:not(.nav-icon){display:block;flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  :root[data-dashboard-mode="adaptive"][data-dashboard-position="left"] .nav-item .nav-count,:root[data-dashboard-mode="adaptive"][data-dashboard-position="right"] .nav-item .nav-count{font-size:8px}
+  :root[data-dashboard-mode="adaptive"][data-dashboard-position="left"] .sidebar-bottom,:root[data-dashboard-mode="adaptive"][data-dashboard-position="right"] .sidebar-bottom{padding-top:6px}
+  :root[data-dashboard-mode="adaptive"][data-dashboard-position="left"] .storage-mini,:root[data-dashboard-mode="adaptive"][data-dashboard-position="right"] .storage-mini{margin:7px 1px;padding:8px}
+  :root[data-dashboard-mode="adaptive"][data-dashboard-position="left"] .storage-row,:root[data-dashboard-mode="adaptive"][data-dashboard-position="right"] .storage-row{font-size:9px}
+  :root[data-dashboard-mode="adaptive"][data-dashboard-position="left"] .storage-mini small,:root[data-dashboard-mode="adaptive"][data-dashboard-position="right"] .storage-mini small{font-size:8px;line-height:1.35}
+  :root[data-dashboard-mode="adaptive"][data-dashboard-position="left"] .sidebar-foot,:root[data-dashboard-mode="adaptive"][data-dashboard-position="right"] .sidebar-foot{padding-inline:3px;font-size:8px}
+}
+
 .topnav-row-controls{display:flex;align-items:center;gap:6px;flex-wrap:nowrap}.topnav-row-controls .button{min-width:34px;padding-inline:8px}
 
 /* Direct manipulation for moving and resizing the dashboard rail. */
