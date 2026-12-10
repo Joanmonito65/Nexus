@@ -71,12 +71,16 @@
           });
           next.smoothness = clamp(object.smoothness, 0, 1, 0.25);
         }
-        if (object.type === 'text' || object.text != null) next.text = String(object.text || '').slice(0, 4000);
+        if (object.type === 'text' || object.text != null) next.text = String(object.text || '').slice(0, 8000);
         if (object.type === 'text') {
           next.fontSize = clamp(object.fontSize, 8, 120, 24);
           const font = String(object.fontFamily || 'system-ui');
           next.fontFamily = /^[a-z0-9 ,._-]{1,80}$/i.test(font) ? font : 'system-ui';
           next.align = ['left', 'center', 'right'].includes(object.align) ? object.align : 'left';
+          if (object.textLayout === 'box') next.textLayout = 'box';
+          next.bold = !!object.bold;
+          next.italic = !!object.italic;
+          next.underline = !!object.underline;
         }
         if (object.type === 'image') {
           next.src = imageData(object.src);

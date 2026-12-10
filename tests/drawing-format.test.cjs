@@ -6,6 +6,7 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'drawing-format.js'), 'utf8');
 const appSource = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+const drawingCssSource = fs.readFileSync(path.join(__dirname, '..', 'drawing-studio.css'), 'utf8');
 const indexSource = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const makeFormat = () => {
   const window = {};
@@ -23,7 +24,7 @@ test('editable drawing import preserves content while assigning fresh safe IDs',
     activeLayerId: 'layer-old', palette: ['#123456'], tags: ['ideas'],
     layers: [{ id: 'layer-old', name: 'Ideas', visible: true, locked: false, objects: [
       { id: 'shape-old', type: 'rect', x: 25, y: 40, w: 200, h: 80, stroke: '#336699', fill: '#ddeeff', strokeWidth: 3, opacity: 0.8, text: 'Plan' },
-      { id: 'text-old', type: 'text', x: 40, y: 160, w: 260, h: 70, text: 'Next step', fontFamily: 'Arial', fontSize: 28, align: 'center' },
+      { id: 'text-old', type: 'text', x: 40, y: 160, w: 260, h: 70, text: 'Next step', textLayout: 'box', fontFamily: 'Arial', fontSize: 28, align: 'center', bold: true, italic: true, underline: true },
       { id: 'path-old', type: 'path', points: [{ x: 5, y: 6 }, { x: 12, y: 18 }], stroke: '#123456' }
     ] }]
   }));
@@ -34,6 +35,12 @@ test('editable drawing import preserves content while assigning fresh safe IDs',
   assert.equal(imported.layers[0].name, 'Ideas');
   assert.equal(imported.activeLayerId, imported.layers[0].id);
   assert.equal(imported.layers[0].objects[0].text, 'Plan');
+  assert.deepEqual({
+    textLayout: imported.layers[0].objects[1].textLayout,
+    bold: imported.layers[0].objects[1].bold,
+    italic: imported.layers[0].objects[1].italic,
+    underline: imported.layers[0].objects[1].underline
+  }, { textLayout: 'box', bold: true, italic: true, underline: true });
   assert.notEqual(imported.layers[0].id, 'layer-old');
   assert.ok(imported.layers[0].objects.every(object => !String(object.id).endsWith('-old')));
 });
@@ -105,4 +112,61 @@ test('Drawing Studio exposes pan, fit zoom, snap guides, crop, and print actions
   assert.match(appSource, /id="drawingGuides"/);
   assert.match(appSource, /id="drawingCropTools"/);
   assert.match(appSource, /const printDrawingAsPdf=async/);
+});
+
+
+test('drawing tool changes update the active mode in place', () => {
+  assert.match(appSource, /const setDrawingTool=\(value\)=>\{[\s\S]*?canvas\.dataset\.drawingTool=tool;\};/);
+  assert.match(appSource, /if\(event\.target\.id==='drawingTool'\)\{setDrawingTool\(event\.target\.value\);return;\}/);
+  assert.match(appSource, /toolSelect\?\.addEventListener\('input',\(\)=>setDrawingTool\(toolSelect\.value\)\);toolSelect\?\.addEventListener\('change',\(\)=>setDrawingTool\(toolSelect\.value\)\)/);
+  assert.match(appSource, /if\(select\.id==='drawingTool'\)setDrawingTool\(select\.value\)/);
+  assert.match(appSource, /const activeDrawingTool=\(\)=>\{const selected=\$\('#drawingTool'\)\?\.value[\s\S]*?return tool;\};/);
+  assert.match(appSource, /tool=activeDrawingTool\(\)/);
+  assert.match(appSource, /search\.placeholder=select\.id==='drawingTool'\?'Search drawing tools…'/);
+  assert.match(appSource, /search\.addEventListener\('input',paintOptions\)/);
+  assert.match(appSource, /option\.textContent} \$\{option\.value}/);
+  assert.match(appSource, /stroke:drawingGeometry\.defaultStrokeForBackground\(/);
+  assert.match(appSource, /<select id="drawingTool" aria-label="Drawing tool"/);
+  assert.match(appSource, /id="drawingCanvas" data-drawing-tool="\$\{escapeHTML\(drawingUi\.tool\)\}"/);
+  assert.match(drawingCssSource, /#drawingCanvas\[data-drawing-tool="pencil"\][^{]*\{cursor:crosshair\}/);
+});
+
+test('a pencil tap renders a visible mark instead of an empty move-only path', () => {
+  assert.match(appSource, /points\.length===1\?'<circle cx="'\+points\[0\]\.x\+'" cy="'\+points\[0\]\.y\+'" r="'\+\(width\/2\)\+'" fill="'\+stroke\+'"\/>/);
+});
+
+test('locked drawing layers explain why a drawing tool cannot edit', () => {
+  assert.match(appSource, /if\(tool!=='select'&&layer\.locked\)\{setStatus\('The active layer is locked\. Unlock it to edit\.'\);return;\}/);
+});
+
+test('drawing gallery previews tolerate malformed legacy records without mutating them', () => {
+  const match = appSource.match(/const drawingGalleryPreview = drawing => \{[\s\S]*?\n  \};\n  const renderDrawingsPage=/);
+  assert.ok(match, 'gallery preview renderer should be present');
+  const declaration = match[0].replace(/\n  const renderDrawingsPage=$/, '');
+  const renderedDrawings = [];
+  const preview = vm.runInNewContext(`${declaration}; drawingGalleryPreview;`, {
+    drawingGeometry: { normalizeCrop: crop => crop || { x: 0, y: 0, w: 1, h: 1 } },
+    safeColor: value => /^#[0-9a-f]{6}$/i.test(String(value || '')) ? String(value) : '#4c68ed',
+    isDrawingFontFamily: value => value === 'system-ui',
+    drawingSvgMarkup: drawing => { renderedDrawings.push(drawing); return '<svg class="drawing-preview"></svg>'; },
+    console
+  });
+
+  assert.equal(preview({ layers: null }), '<span>Preview unavailable</span>');
+  const malformed = { layers: [null, { objects: [null, { type: 'unknown' }, { type: 'rect', x: '12', y: 18, w: 30, h: 20, stroke: '#123456' }] }] };
+  const original = JSON.stringify(malformed);
+  assert.match(preview(malformed), /<svg/);
+  assert.equal(JSON.stringify(malformed), original, 'preview rendering must not modify stored drawing records');
+  assert.equal(renderedDrawings.length, 1);
+  assert.deepEqual(Array.from(renderedDrawings[0].layers[0].objects, object => object.type), ['rect']);
+  assert.equal(renderedDrawings[0].layers[0].objects[0].x, 12);
+  assert.equal(preview({ layers: [{ objects: [null, { type: 'unknown' }] }] }), '<span>Preview unavailable</span>');
+});
+
+test('Drawings navigation is connected and page rendering failures stay visible', () => {
+  assert.match(indexSource, /data-nav="drawings"/);
+  assert.match(appSource, /drawings:\s*\(\)\s*=>\s*renderDrawingsPage\(\)/);
+  assert.match(appSource, /const liveItems = \(type, includeTrash = false\) => state\.items\.filter\(x=>x&&typeof x==='object'/);
+  assert.match(appSource, /try\{content\.innerHTML=\(views\[state\.section\]\|\|views\.home\)\(\);\}catch\(error\)/);
+  assert.match(appSource, /NEXUS failed to render the \$\{state\.section\} section/);
 });

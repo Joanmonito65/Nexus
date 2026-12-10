@@ -482,7 +482,7 @@
     popover.setAttribute('role', 'dialog');
     popover.setAttribute('aria-label', 'NEXUS color picker');
     document.body.append(popover);
-    popover.addEventListener('click', event => {
+    popover.addEventListener('click', async event => {
       const button = event.target.closest('[data-nexus-color-action]');
       if (!button || !activeColor) return;
       const action = button.dataset.nexusColorAction;
@@ -502,7 +502,7 @@
         if (!saved) setColorMessage('Saved colors could not be updated in this browser. Check local storage availability.');
       } else if (action === 'create-palette') {
         if (colorShelf.palettes.length >= 12) { setColorMessage('Color palettes are full (12). Remove a palette before creating another.'); return; }
-        const name = window.prompt('Name this color palette', 'My palette');
+        const name = await window.NEXUSDialogs.prompt('Create color palette',{label:'Palette name',value:'My palette',maxLength:32});
         if (!name?.trim()) return;
         const previous = structuredClone(colorShelf.palettes), previousGroup = paletteGroup, id = 'p' + Date.now().toString(36);
         colorShelf.palettes.push({ id, name: name.trim().slice(0, 32), colors: [activeColor.value] });
@@ -523,7 +523,7 @@
         if (!saved) setColorMessage('The color could not be added because local storage is unavailable.');
       } else if (action === 'delete-palette') {
         const index = colorShelf.palettes.findIndex(item => 'palette:' + item.id === paletteGroup);
-        if (index < 0 || !window.confirm('Delete the color palette “' + colorShelf.palettes[index].name + '”?')) return;
+        if (index < 0 || !(await window.NEXUSDialogs.confirm('Delete the color palette “' + colorShelf.palettes[index].name + '”?',{title:'Delete palette',confirmText:'Delete palette',danger:true}))) return;
         const previous = structuredClone(colorShelf.palettes), previousGroup = paletteGroup;
         colorShelf.palettes.splice(index, 1); paletteGroup = 'NEXUS';
         const saved = persistColorShelf();

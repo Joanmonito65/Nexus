@@ -1704,6 +1704,8 @@ body.stopwatch-expanded-mode #app #timeStopwatchPanel .stopwatch-controls{
 .editor-primary-actions .icon-button{width:36px;height:36px;flex:none}
 .editor-inline-close{border:1px solid var(--line);background:var(--surface-2);color:var(--ink-2)}
 .editor-inline-close:hover{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+.editor-inline-close{min-width:96px;min-height:36px;gap:6px;padding:0 12px;border-radius:8px}
+.editor-inline-close svg{width:14px;height:14px;flex:none}
 .editor-toolbar,.presentation-top-toolbar,.presentation-stage,.pro-sheet-editor,.drawing-toolbar{max-width:100%}
 .pro-sheet-head{flex-wrap:wrap}
 .pro-sheet-head .editor-primary-actions{margin-left:auto}
@@ -2185,3 +2187,18 @@ input[type="range"]:disabled{cursor:not-allowed;opacity:.5;}
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* NEXUS-owned input and confirmation dialogs */
+#nexusDialogHost{position:relative;z-index:12000}
+#nexusDialogHost.is-open{position:fixed;inset:0;display:grid;place-items:center;padding:16px}
+.nexus-dialog-backdrop{position:absolute;inset:0;display:grid;place-items:center;padding:16px;background:color-mix(in srgb,#05070d 58%,transparent);backdrop-filter:blur(5px)}
+.nexus-dialog{width:min(440px,100%);max-height:min(88vh,680px);overflow:auto;padding:20px;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--ink);box-shadow:0 24px 80px #0006;animation:nexus-dialog-in .14s ease-out}
+.nexus-dialog h2{margin:0;font-size:17px;line-height:1.35}
+.nexus-dialog-message{margin:10px 0 0;color:var(--ink-2);font-size:13px;line-height:1.55;white-space:pre-wrap}
+.nexus-dialog-field-label{display:grid;gap:7px;margin-top:14px;color:var(--ink-2);font-size:12px;font-weight:650}
+.nexus-dialog-field{width:100%;min-height:40px}
+.nexus-dialog textarea.nexus-dialog-field{min-height:120px;resize:vertical}
+.nexus-dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+.nexus-dialog:focus{outline:none}
+@keyframes nexus-dialog-in{from{opacity:0;transform:translateY(5px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(max-width:520px){#nexusDialogHost.is-open,.nexus-dialog-backdrop{padding:10px}.nexus-dialog{padding:16px;border-radius:14px}.nexus-dialog-actions .button{min-height:40px}}

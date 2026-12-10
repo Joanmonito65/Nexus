@@ -41,3 +41,31 @@ test('snap guides align object edges and centers, while grid snap remains availa
   assert.equal(geometry.snapAxis(50, 0, 1000, options).position, 48);
   assert.equal(geometry.snapAxis(50, 0, 1000, { ...options, enabled: false }).position, 50);
 });
+
+test('eraser removes only the crossed portion of a freehand stroke', () => {
+  const path = [{ x: 0, y: 0 }, { x: 100, y: 0 }];
+  const fragments = geometry.erasePolyline(path, { x: 50, y: -20 }, { x: 50, y: 20 }, 5);
+  assert.equal(fragments.length, 2);
+  assert.equal(fragments[0][0].x, 0);
+  assert.equal(fragments[1].at(-1).x, 100);
+  assert.ok(fragments[0].at(-1).x < 50);
+  assert.ok(fragments[1][0].x > 50);
+  assert.equal(geometry.erasePolyline(path, { x: 0, y: 30 }, { x: 100, y: 30 }, 5), null, 'a miss leaves the original stroke untouched');
+  assert.equal(path.length, 2, 'erase operations do not mutate the original point list');
+});
+
+test('eraser handles dots, repeated points, and fully erased paths', () => {
+  assert.equal(geometry.erasePolyline([{ x: 5, y: 5 }], { x: 5, y: 5 }, { x: 5, y: 5 }, 2).length, 0);
+  const retainedDot = geometry.erasePolyline([{ x: 5, y: 5 }], { x: 50, y: 50 }, { x: 50, y: 50 }, 2);
+  assert.equal(retainedDot, null);
+  assert.equal(geometry.erasePolyline([{ x: 0, y: 0 }, { x: 5, y: 0 }, { x: 10, y: 0 }], { x: 0, y: 0 }, { x: 10, y: 0 }, 20).length, 0);
+});
+
+
+test('default drawing strokes contrast with dark, light, and RGB canvas backgrounds', () => {
+  assert.equal(geometry.defaultStrokeForBackground('#14171d'), '#f5f7ff');
+  assert.equal(geometry.defaultStrokeForBackground('#ffffff'), '#1d2433');
+  assert.equal(geometry.defaultStrokeForBackground('rgb(28, 32, 40)'), '#f5f7ff');
+  assert.equal(geometry.defaultStrokeForBackground('rgb(245, 246, 248)'), '#1d2433');
+  assert.equal(geometry.defaultStrokeForBackground('unknown'), '#1d2433');
+});
