@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 
 const root = path.join(__dirname, '..');
 const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
@@ -18,6 +19,31 @@ test('drawing text uses direct editable text boxes and safe text serialization',
   assert.match(app, /text\.split\(\/\\r\?\\n\/\)/);
   assert.match(app, /normalizeDrawingTextBox\(object\)/);
   assert.doesNotMatch(app, /window\.prompt\(['"]Text to place on the canvas/);
+});
+
+test('drawing text rendering receives the export mode in both editor and export paths', () => {
+  const objectMarkup = app.match(/const drawingObjectMarkup=\(o,selected=false,locked=false,exporting=false\)=>\{[\s\S]*?\n  \};/);
+  const svgMarkup = app.match(/const drawingSvgMarkup=\(drawing,exporting=false\)=>\{[\s\S]*?\n  \};/);
+  assert.ok(objectMarkup, 'drawingObjectMarkup should explicitly receive exporting');
+  assert.ok(svgMarkup, 'drawingSvgMarkup should be available to verify the complete render path');
+  assert.match(app, /drawingObjectMarkup\(object,!exporting&&selectedIds\.has\(object\.id\),!!layer\.locked,exporting\)/);
+
+  const render = vm.runInNewContext(`${objectMarkup[0]}\n${svgMarkup[0]}\ndrawingSvgMarkup`, {
+    safeColor: value => value,
+    escapeHTML: value => String(value),
+    drawingTextObjectBounds: () => ({ x: 0, y: 0, w: 120, h: 48 }),
+    drawingTextMarkup: (_object, exporting) => exporting ? '<text>export</text>' : '<foreignObject>editor</foreignObject>',
+    drawingGeometry: { normalizeCrop: () => ({ x: 0, y: 0, w: 1, h: 1 }) },
+    drawStarPoints: () => '',
+    drawingUi: { selectedId: null, selectedIds: [], guides: false, marquee: null }
+  });
+  const drawing = {
+    canvas: { width: 300, height: 200, background: 'transparent', grid: false },
+    layers: [{ id: 'layer', visible: true, locked: false, objects: [{ id: 'regression-text', type: 'text', text: 'hello', x: 0, y: 0, w: 120, h: 48 }] }]
+  };
+  assert.match(render(drawing, false), /<foreignObject>editor<\/foreignObject>/);
+  assert.match(render(drawing, true), /<text>export<\/text>/);
+  assert.doesNotMatch(render(drawing, true), /foreignObject/);
 });
 
 test('drawing text gets the presentation-style contextual formatting controls', () => {
