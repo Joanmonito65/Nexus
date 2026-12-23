@@ -2223,3 +2223,16 @@ input[type="range"]:disabled{cursor:not-allowed;opacity:.5;}
 .nexus-dialog:focus{outline:none}
 @keyframes nexus-dialog-in{from{opacity:0;transform:translateY(5px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
 @media(max-width:520px){#nexusDialogHost.is-open,.nexus-dialog-backdrop{padding:10px}.nexus-dialog{padding:16px;border-radius:14px}.nexus-dialog-actions .button{min-height:40px}}
+
+/* Wide sidebars arrange navigation in two columns, keeping section headings full width. */
+@media(min-width:761px){
+  :root[data-dashboard-mode="wide"] .navigation{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;align-items:start;gap:3px 8px}
+  :root[data-dashboard-mode="wide"] .navigation .nav-section{grid-column:1/-1;margin:12px 9px 4px}
+  :root[data-dashboard-mode="wide"] .navigation .nav-item{min-width:0;margin:0;gap:8px}
+  :root[data-dashboard-mode="wide"] .navigation .nav-item>span:not(.nav-icon){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  :root[data-dashboard-mode="wide"] .sidebar-bottom{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px}
+  :root[data-dashboard-mode="wide"] .sidebar-bottom .storage-mini,:root[data-dashboard-mode="wide"] .sidebar-bottom .sidebar-foot{grid-column:1/-1}
+  :root[data-dashboard-resize-motion="smooth"] .sidebar{transition:width .16s ease,transform .22s ease,height .16s ease}
+  :root[data-dashboard-resize-motion="smooth"] .main-shell{transition:margin-left .16s ease,margin-right .16s ease,padding .16s ease}
+  :root[data-dashboard-resize-motion="instant"] .sidebar,:root[data-dashboard-resize-motion="instant"] .main-shell{transition:none!important}
+}
