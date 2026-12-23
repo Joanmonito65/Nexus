@@ -12,30 +12,39 @@
     mcfunction:['Minecraft function text','text/plain'],mcmeta:['Minecraft metadata','application/json'],lang:['Minecraft language file','text/plain'],'lang-json':['Language entries JSON','application/json'],
     obj:['Wavefront OBJ (geometry)','text/plain'],ply:['ASCII PLY (geometry)','application/octet-stream'],stl:['Binary STL (geometry)','model/stl']
   };
-  const aliases={jpeg:'jpg',jpe:'jpg',markdown:'md',htm:'html',slk:'sylk',tif:'tiff',aif:'aiff'};
+  const sourceFormats={
+    js:'JavaScript',ts:'TypeScript',jsx:'JSX',tsx:'TSX',py:'Python',java:'Java',c:'C',cpp:'C++',cs:'C#',
+    go:'Go',rs:'Rust',rb:'Ruby',php:'PHP',swift:'Swift',kt:'Kotlin',sql:'SQL',sh:'Shell',ps1:'PowerShell',
+    lua:'Lua',dart:'Dart',r:'R',scala:'Scala',pl:'Perl',ex:'Elixir',clj:'Clojure',hs:'Haskell',jl:'Julia',
+    groovy:'Groovy',vue:'Vue',toml:'TOML',ini:'INI',scss:'SCSS',less:'Less'
+  };
+  for(const [ext,label] of Object.entries(sourceFormats))formats[ext]=[label+' source','text/plain'];
+  formats['source-json']=['NEXUS source JSON','application/json'];
+  const aliases={mjs:'js',cjs:'js',pyw:'py',h:'c',hpp:'cpp',cc:'cpp',cxx:'cpp',kts:'kt',bash:'sh',zsh:'sh',psm1:'ps1',exs:'ex',pm:'pl',cljc:'clj',sass:'scss',jpeg:'jpg',jpe:'jpg',markdown:'md',htm:'html',slk:'sylk',tif:'tiff',aif:'aiff'};
   const sheets=['csv','tsv','xlsx','xls','xlsb','ods','fods','dif','sylk','dbf','wk1','wk3'];
   const texts=['txt','md','html','xml','json','log','yaml','yml','css','mcfunction','mcmeta'];
   const images=['png','jpg','webp','bmp','gif','avif','ico','tiff'];
   const audio=['wav','mp3','ogg','oga','m4a','aac','flac','opus','aiff','au'];
   const video=['mp4','webm','mov','m4v','mkv','ogv'];
   const extension=name=>{const match=String(name).toLowerCase().match(/\.([a-z0-9]+)$/);return match?(aliases[match[1]]||match[1]):'';};
-  const kind=name=>{const ext=extension(name);return ['obj','ply','stl'].includes(ext)?'mesh':['zip','mcpack','mcaddon','mcworld'].includes(ext)?'gamepack':['nbt','mcstructure'].includes(ext)?'nbt':['srt','vtt'].includes(ext)?'subtitle':ext==='lang'?'language':sheets.includes(ext)?'sheet':['docx','odt'].includes(ext)?'document':texts.includes(ext)?'text':images.includes(ext)?'image':video.includes(ext)?'video':audio.includes(ext)?'audio':'unknown';};
+  const kind=name=>{const ext=extension(name);return ['obj','ply','stl'].includes(ext)?'mesh':['zip','mcpack','mcaddon','mcworld'].includes(ext)?'gamepack':['nbt','mcstructure'].includes(ext)?'nbt':['srt','vtt'].includes(ext)?'subtitle':ext==='lang'?'language':Object.hasOwn(sourceFormats,ext)?'source':sheets.includes(ext)?'sheet':['docx','odt'].includes(ext)?'document':texts.includes(ext)?'text':images.includes(ext)?'image':video.includes(ext)?'video':audio.includes(ext)?'audio':'unknown';};
   const targets=(name,media=[] )=>{
     const k=kind(name);
+    if(k==='source')return ['txt','md','source-json'];
     if(k==='mesh')return ['obj','ply','stl'].filter(x=>x!==extension(name));
     if(k==='gamepack'){const ext=extension(name);return (ext==='zip'?['mcpack','mcaddon','mcworld']:ext==='mcpack'?['zip','mcaddon']:ext==='mcaddon'?['zip','mcpack']:['zip']);}
     if(k==='nbt')return ['nbt-json'];
     if(k==='subtitle')return [extension(name)==='srt'?'vtt':'srt','subtitle-json'];
     if(k==='language')return ['lang-json','txt'];
     if(k==='sheet')return [...sheets,'json'].filter(x=>x!==extension(name));
-    if(k==='text'||k==='document')return ['txt','md','html','xml','json','docx','odt','pdf',...(extension(name)==='json'?['csv','tsv','xlsx','ods','nbt','nbt-raw','mcstructure','srt','vtt','lang','mcmeta']:[]),...(extension(name)==='txt'?['mcfunction']:[])].filter(x=>x!==extension(name));
+    if(k==='text'||k==='document')return ['txt','md','html','xml','json','docx','odt','pdf',...(extension(name)==='json'?['csv','tsv','xlsx','ods','nbt','nbt-raw','mcstructure','srt','vtt','lang','mcmeta']:[]),...(extension(name)==='txt'?['mcfunction',...Object.keys(sourceFormats)]:[]),...(extension(name)==='json'?Object.keys(sourceFormats):[])].filter(x=>x!==extension(name));
     if(k==='image')return ['png','jpg','webp','bmp','gif','tiff','svg','pdf',...(media.includes('avif')?['avif']:[])].filter(x=>x!==extension(name));
     if(k==='audio')return ['wav','wav24','aiff','au',...media.filter(x=>x.startsWith('audio-'))].filter(x=>x!==extension(name));
     if(k==='video')return ['wav','wav24','aiff','au',...media.filter(x=>x.startsWith('audio-')||x==='webm'||x==='mp4')].filter(x=>x!==extension(name));
     return [];
   };
-  const outputExtension=id=>id.startsWith('audio-')?id.slice(6):['nbt-json','subtitle-json','lang-json'].includes(id)?'json':id==='nbt-raw'?'nbt':id==='sylk'?'slk':id==='wav24'?'wav':id;
-  const outputName=(name,id)=>String(name).replace(/\.[^.]*$/,'')+({wav24:'-24bit','nbt-raw':'-raw','nbt-json':'-nbt','subtitle-json':'-cues','lang-json':'-language'}[id]||'')+'.'+outputExtension(id);
+  const outputExtension=id=>id.startsWith('audio-')?id.slice(6):['nbt-json','subtitle-json','lang-json','source-json'].includes(id)?'json':id==='nbt-raw'?'nbt':id==='sylk'?'slk':id==='wav24'?'wav':id;
+  const outputName=(name,id)=>String(name).replace(/\.[^.]*$/,'')+({wav24:'-24bit','nbt-raw':'-raw','nbt-json':'-nbt','subtitle-json':'-cues','lang-json':'-language','source-json':'-source'}[id]||'')+'.'+outputExtension(id);
   const escapeXML=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
   const xmlText=s=>{const text=String(s);if(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/u.test(text))throw new Error('Text contains characters that XML formats cannot represent.');return escapeXML(text);};
   const unescapeXML=s=>String(s).replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi,(all,v)=>{
@@ -321,5 +330,5 @@
       return walk(p);
     }).join('\n');
   };
-  return {formats,extension,kind,targets,outputName,outputExtension,namedOutput,textConvert,markupText,decodeText,encodeText,sheetConvert,imageLayout,processAudio,wavEncode,pcmEncode,pcmDecode,bmpEncode,tiffEncode,tiffDecode,gifEncode,jpegPdf,zipStore,documentWrite,documentRead};
+  return {formats,sourceFormats,extension,kind,targets,outputName,outputExtension,namedOutput,textConvert,markupText,decodeText,encodeText,sheetConvert,imageLayout,processAudio,wavEncode,pcmEncode,pcmDecode,bmpEncode,tiffEncode,tiffDecode,gifEncode,jpegPdf,zipStore,documentWrite,documentRead};
 });

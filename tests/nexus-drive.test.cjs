@@ -312,7 +312,7 @@ test('App wires bulk Drive actions to deduplicated metadata and Trash transactio
   assert.match(app, /lastOpenedAt:nowISO\(\)/);
   assert.match(app, /driveSortDirection\|\|'desc'/);
   assert.match(app, /target\.settings\|\|\{\}/);
-  assert.match(app, /if\(driveRefreshId\)render\(\)/);
+  assert.match(app, /if\(driveRefreshId(?:\|\|sourceWasOpen)?\)render\(\)/);
   assert.ok(app.includes("kind:'loading'};render();try{"));
   assert.ok(app.includes("driveFilePreview.updatedAt===(item.updatedAt||''))return;"));
   assert.ok(app.includes("!/^data:image\\/(?:png|jpeg|gif|webp);base64,"));

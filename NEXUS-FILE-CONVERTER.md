@@ -28,6 +28,7 @@ Built-in presets populate these controls. Save up to 12 named custom presets loc
 | Minecraft Bedrock MCpack, MCaddon, MCworld, ZIP | ZIP and supported Bedrock containers, when the required manifest or world files are present |
 | Java NBT, Bedrock MCstructure | Typed NBT JSON, preserving tag types and byte order |
 | NEXUS typed NBT JSON | Gzip or raw Java NBT for big-endian data, or MCstructure for compatible little-endian structure data |
+| JavaScript, TypeScript, JSX, TSX, Python, Java, C, C++, C#, Go, Rust, Ruby, PHP, Swift, Kotlin, SQL, shell, PowerShell, Lua, Dart, R, Scala, Perl, Elixir, Clojure, Haskell, Julia, Groovy, Vue, TOML, INI, SCSS, Less | Plain text, Markdown and NEXUS source JSON. Plain text can be saved with a selected source extension. Matching NEXUS source JSON can be restored to its original extension. This preserves source text and does not translate programming languages. |
 | SRT, WebVTT | SRT, WebVTT and NEXUS subtitle cue JSON; cue JSON can be converted back to either subtitle format |
 | Minecraft LANG, MCMETA, function text | LANG entry JSON, metadata JSON and plain text as applicable. Matching NEXUS language JSON, metadata JSON and text can be exported to the corresponding Minecraft formats |
 | OBJ, ASCII PLY, ASCII or binary STL | OBJ, ASCII PLY and binary STL geometry |
@@ -56,3 +57,17 @@ SheetJS Community Edition 0.20.3 is bundled in `vendor/xlsx.full.min.js`. Its li
 
 - [SheetJS standalone distribution](https://docs.sheetjs.com/docs/installation/standalone/)
 - [SheetJS supported formats](https://docs.sheetjs.com/docs/miscellany/formats/)
+
+## Code and subtitle editing
+
+Open **Workspace → Code Studio** or **Subtitle Studio**, or choose **New file** in NEXUS Drive or My Files. Supported uploaded source files can also be opened from Drive or My Files. Edits retain the original workspace item ID. Files must be UTF-8 and at most 2 MB; BOMs and the predominant line ending are retained. Download the file from the editor to use it outside NEXUS.
+
+JavaScript diagnostics use the bundled Acorn 8.15.0 parser. JSON is checked with the browser JSON parser. Other languages receive basic lexical checks, which do not replace a language compiler. Checks are paused above 250,000 characters. HTML preview is a sandboxed rendering with scripts and external resources disabled. Subtitle Studio edits SRT and WebVTT cue times and text, supports shifting and duplication, and offers a raw view for files that cannot be parsed. Acorn is bundled locally with its license in vendor/acorn-LICENSE.txt.
+
+## Code Studio workbench
+
+HTML opens in a live split view. Use Code, Split or Preview to change views, drag the divider to resize, or focus it and use the arrow keys. Markdown, JSON, XML and text also offer local previews. HTML scripts do not run in the preview.
+
+Settings include preview delay, split direction, font and spacing, editor colors, wrapping, line numbers, code overview, diagnostics, suggestions, indentation, guides and column rulers. Preferences and pane size are saved locally. Use Ctrl+F or Ctrl+H to find and replace, Ctrl+Space for suggestions, Ctrl+/ to toggle supported line comments and Ctrl+S to save. Suggestions are based on local text and language keywords.
+
+Subtitle Studio supports cue selection, bulk deletion and duplication, merging, splitting, sorting, importing cues, timing shifts, undo/redo and a playable, scrubbable caption preview. Imported cues are appended to the current file.

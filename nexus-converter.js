@@ -112,6 +112,20 @@
     if(signal.aborted)throw new Error('Conversion cancelled.');
     const kind=core.kind(file.name),ext=core.extension(file.name),type=core.formats[target]?.[1];
     if(!type)throw new Error('Unsupported output format.');
+    if(kind==='source'){
+      const source=core.decodeText(await file.arrayBuffer());
+      return textBlob(target==='source-json'?JSON.stringify({format:'nexus-source-v1',extension:ext,text:source},null,2):source,type,options);
+    }
+    if(Object.hasOwn(core.sourceFormats,target)){
+      const source=core.decodeText(await file.arrayBuffer());
+      if(ext==='txt')return textBlob(source,type,options);
+      if(ext==='json'){
+        const doc=JSON.parse(source);
+        if(doc?.format!=='nexus-source-v1'||doc.extension!==target||typeof doc.text!=='string')throw new Error('Choose a matching NEXUS source JSON file, or use plain text.');
+        return textBlob(doc.text,type,options);
+      }
+      throw new Error('Source files are not translated between programming languages.');
+    }
     if(kind==='mesh'){
       const mesh=meshes.meshRead(await file.arrayBuffer(),ext),value=meshes.meshWrite(mesh,target);
       return typeof value==='string'?textBlob(value,type,options):asBlob(value,type);
