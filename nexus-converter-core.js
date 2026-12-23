@@ -5,27 +5,37 @@
     txt:['Text','text/plain'],md:['Markdown','text/markdown'],html:['HTML','text/html'],xml:['XML','application/xml'],json:['JSON','application/json'],docx:['Word document','application/vnd.openxmlformats-officedocument.wordprocessingml.document'],odt:['OpenDocument text','application/vnd.oasis.opendocument.text'],
     csv:['CSV','text/csv'],tsv:['TSV','text/tab-separated-values'],xlsx:['Excel workbook','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],xls:['Excel 97–2003','application/vnd.ms-excel'],xlsb:['Excel binary','application/vnd.ms-excel.sheet.binary.macroEnabled.12'],ods:['OpenDocument spreadsheet','application/vnd.oasis.opendocument.spreadsheet'],fods:['Flat OpenDocument spreadsheet','application/vnd.oasis.opendocument.spreadsheet-flat-xml'],dif:['DIF','application/octet-stream'],sylk:['SYLK','application/octet-stream'],dbf:['dBASE','application/octet-stream'],wk1:['Lotus WK1','application/octet-stream'],wk3:['Lotus WK3','application/octet-stream'],
     png:['PNG','image/png'],jpg:['JPEG','image/jpeg'],webp:['WebP','image/webp'],bmp:['Bitmap','image/bmp'],gif:['GIF (still image)','image/gif'],tiff:['TIFF (RGB)','image/tiff'],svg:['SVG (embedded image)','image/svg+xml'],avif:['AVIF','image/avif'],pdf:['PDF','application/pdf'],
-    wav:['WAV (16-bit)','audio/wav'],wav24:['WAV (24-bit)','audio/wav'],aiff:['AIFF (16-bit)','audio/aiff'],au:['AU (16-bit)','audio/basic'], 'audio-webm':['WebM audio','audio/webm'], 'audio-ogg':['Ogg audio','audio/ogg'], 'audio-mp4':['MP4 audio','audio/mp4'],webm:['WebM video','video/webm'],mp4:['MP4 video','video/mp4']
+    wav:['WAV (16-bit)','audio/wav'],wav24:['WAV (24-bit)','audio/wav'],aiff:['AIFF (16-bit)','audio/aiff'],au:['AU (16-bit)','audio/basic'], 'audio-webm':['WebM audio','audio/webm'], 'audio-ogg':['Ogg audio','audio/ogg'], 'audio-mp4':['MP4 audio','audio/mp4'],webm:['WebM video','video/webm'],mp4:['MP4 video','video/mp4'],
+    zip:['ZIP archive','application/zip'],mcpack:['Minecraft Bedrock pack','application/octet-stream'],mcaddon:['Minecraft Bedrock add-on','application/octet-stream'],mcworld:['Minecraft Bedrock world','application/octet-stream'],
+    'nbt-json':['Typed NBT JSON','application/json'],nbt:['Java NBT (gzip)','application/octet-stream'],'nbt-raw':['Java NBT (raw)','application/octet-stream'],mcstructure:['Bedrock structure','application/octet-stream'],
+    srt:['SubRip subtitles','application/x-subrip'],vtt:['WebVTT subtitles','text/vtt'],'subtitle-json':['Subtitle cue JSON','application/json'],
+    mcfunction:['Minecraft function text','text/plain'],mcmeta:['Minecraft metadata','application/json'],lang:['Minecraft language file','text/plain'],'lang-json':['Language entries JSON','application/json'],
+    obj:['Wavefront OBJ (geometry)','text/plain'],ply:['ASCII PLY (geometry)','application/octet-stream'],stl:['Binary STL (geometry)','model/stl']
   };
   const aliases={jpeg:'jpg',jpe:'jpg',markdown:'md',htm:'html',slk:'sylk',tif:'tiff',aif:'aiff'};
   const sheets=['csv','tsv','xlsx','xls','xlsb','ods','fods','dif','sylk','dbf','wk1','wk3'];
-  const texts=['txt','md','html','xml','json','log','yaml','yml','css'];
+  const texts=['txt','md','html','xml','json','log','yaml','yml','css','mcfunction','mcmeta'];
   const images=['png','jpg','webp','bmp','gif','avif','ico','tiff'];
   const audio=['wav','mp3','ogg','oga','m4a','aac','flac','opus','aiff','au'];
   const video=['mp4','webm','mov','m4v','mkv','ogv'];
   const extension=name=>{const match=String(name).toLowerCase().match(/\.([a-z0-9]+)$/);return match?(aliases[match[1]]||match[1]):'';};
-  const kind=name=>{const ext=extension(name);return sheets.includes(ext)?'sheet':['docx','odt'].includes(ext)?'document':texts.includes(ext)?'text':images.includes(ext)?'image':video.includes(ext)?'video':audio.includes(ext)?'audio':'unknown';};
+  const kind=name=>{const ext=extension(name);return ['obj','ply','stl'].includes(ext)?'mesh':['zip','mcpack','mcaddon','mcworld'].includes(ext)?'gamepack':['nbt','mcstructure'].includes(ext)?'nbt':['srt','vtt'].includes(ext)?'subtitle':ext==='lang'?'language':sheets.includes(ext)?'sheet':['docx','odt'].includes(ext)?'document':texts.includes(ext)?'text':images.includes(ext)?'image':video.includes(ext)?'video':audio.includes(ext)?'audio':'unknown';};
   const targets=(name,media=[] )=>{
     const k=kind(name);
+    if(k==='mesh')return ['obj','ply','stl'].filter(x=>x!==extension(name));
+    if(k==='gamepack'){const ext=extension(name);return (ext==='zip'?['mcpack','mcaddon','mcworld']:ext==='mcpack'?['zip','mcaddon']:ext==='mcaddon'?['zip','mcpack']:['zip']);}
+    if(k==='nbt')return ['nbt-json'];
+    if(k==='subtitle')return [extension(name)==='srt'?'vtt':'srt','subtitle-json'];
+    if(k==='language')return ['lang-json','txt'];
     if(k==='sheet')return [...sheets,'json'].filter(x=>x!==extension(name));
-    if(k==='text'||k==='document')return ['txt','md','html','xml','json','docx','odt','pdf',...(extension(name)==='json'?['csv','tsv','xlsx','ods']:[])].filter(x=>x!==extension(name));
+    if(k==='text'||k==='document')return ['txt','md','html','xml','json','docx','odt','pdf',...(extension(name)==='json'?['csv','tsv','xlsx','ods','nbt','nbt-raw','mcstructure','srt','vtt','lang','mcmeta']:[]),...(extension(name)==='txt'?['mcfunction']:[])].filter(x=>x!==extension(name));
     if(k==='image')return ['png','jpg','webp','bmp','gif','tiff','svg','pdf',...(media.includes('avif')?['avif']:[])].filter(x=>x!==extension(name));
     if(k==='audio')return ['wav','wav24','aiff','au',...media.filter(x=>x.startsWith('audio-'))].filter(x=>x!==extension(name));
     if(k==='video')return ['wav','wav24','aiff','au',...media.filter(x=>x.startsWith('audio-')||x==='webm'||x==='mp4')].filter(x=>x!==extension(name));
     return [];
   };
-  const outputExtension=id=>id.startsWith('audio-')?id.slice(6):id==='sylk'?'slk':id==='wav24'?'wav':id;
-  const outputName=(name,id)=>String(name).replace(/\.[^.]*$/,'')+(id==='wav24'?'-24bit':'')+'.'+outputExtension(id);
+  const outputExtension=id=>id.startsWith('audio-')?id.slice(6):['nbt-json','subtitle-json','lang-json'].includes(id)?'json':id==='nbt-raw'?'nbt':id==='sylk'?'slk':id==='wav24'?'wav':id;
+  const outputName=(name,id)=>String(name).replace(/\.[^.]*$/,'')+({wav24:'-24bit','nbt-raw':'-raw','nbt-json':'-nbt','subtitle-json':'-cues','lang-json':'-language'}[id]||'')+'.'+outputExtension(id);
   const escapeXML=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
   const xmlText=s=>{const text=String(s);if(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/u.test(text))throw new Error('Text contains characters that XML formats cannot represent.');return escapeXML(text);};
   const unescapeXML=s=>String(s).replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi,(all,v)=>{
@@ -50,6 +60,61 @@
     throw new Error('Unsupported text output.');
   };
   const sheetTypes={csv:'csv',tsv:'txt',xlsx:'xlsx',xls:'biff8',xlsb:'xlsb',ods:'ods',fods:'fods',dif:'dif',sylk:'sylk',dbf:'dbf',wk1:'wk1',wk3:'wk3'};
+  const imageLayout=(width,height,options={})=>{
+    if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||width*height>40000000)throw new Error('Image exceeds the 40 megapixel limit.');
+    const dimension=v=>{if(v==null||v==='')return 0;const n=Number(v);if(!Number.isInteger(n)||n<0||n>8192)throw new Error('Image dimensions must be whole pixels from 0 to 8192.');return n;};
+    const w=dimension(options.width),h=dimension(options.height);
+    let outW=width,outH=height,drawW=width,drawH=height;
+    if(w||h){
+      outW=w||Math.max(1,Math.round(width*h/height));outH=h||Math.max(1,Math.round(height*w/width));
+      const fit=options.fit||'contain';
+      if(!['contain','cover','stretch'].includes(fit))throw new Error('Choose a valid resize mode.');
+      if(fit==='stretch'){drawW=outW;drawH=outH;}
+      else{const scale=(fit==='cover'?Math.max:Math.min)(outW/width,outH/height);drawW=width*scale;drawH=height*scale;}
+    }else if(!options.originalSize){
+      const max=dimension(options.maxSide||4096)||4096,scale=Math.min(1,max/Math.max(width,height));
+      outW=drawW=Math.max(1,Math.round(width*scale));outH=drawH=Math.max(1,Math.round(height*scale));
+    }
+    if(outW>8192||outH>8192||outW*outH>40000000)throw new Error('Output exceeds the 8192-pixel side or 40 megapixel limit.');
+    return {width:outW,height:outH,drawWidth:drawW,drawHeight:drawH,x:(outW-drawW)/2,y:(outH-drawH)/2};
+  };
+  const processAudio=(channels,rate,options={})=>{
+    if(!channels.length||!Number.isInteger(rate)||rate<1||channels.some(c=>c.length!==channels[0].length))throw new Error('Invalid audio data.');
+    const targetRate=options.sampleRate?Number(options.sampleRate):rate;
+    if(!Number.isInteger(targetRate)||targetRate<8000||targetRate>192000)throw new Error('Sample rate must be between 8,000 and 192,000 Hz.');
+    const duration=channels[0].length/rate,start=options.start===''||options.start==null?0:Number(options.start),end=options.end===''||options.end==null?duration:Number(options.end);
+    const gain=options.gain==null?0:Number(options.gain);
+    if(!Number.isFinite(start)||!Number.isFinite(end)||start<0||end<=start||end>duration+1/rate)throw new Error('Trim times must be within the audio duration, with end after start.');
+    if(!Number.isFinite(gain)||gain< -24||gain>12)throw new Error('Gain must be between −24 and +12 dB.');
+    const first=Math.round(start*rate),last=Math.min(channels[0].length,Math.round(end*rate)),length=Math.max(1,Math.round((last-first)*targetRate/rate));
+    if(last<=first)throw new Error('Trim selection must contain at least one audio frame.');
+    const mono=options.channels==='mono',count=mono?1:channels.length;
+    if(length*count*4>256*1024*1024)throw new Error('Processed audio exceeds 256 MB.');
+    if(!mono&&gain===0&&targetRate===rate&&first===0&&last===channels[0].length)return {channels,sampleRate:rate};
+    const output=Array.from({length:count},()=>new Float32Array(length)),factor=Math.pow(10,gain/20);
+    for(let i=0;i<length;i++){
+      const pos=first+i*rate/targetRate,a=Math.min(last-1,Math.floor(pos)),b=Math.min(last-1,a+1),fraction=pos-Math.floor(pos);
+      for(let c=0;c<count;c++){
+        let sample=0;
+        if(mono){for(const source of channels)sample+=source[a]+(source[b]-source[a])*fraction;sample/=channels.length;}
+        else{const source=channels[c];sample=source[a]+(source[b]-source[a])*fraction;}
+        output[c][i]=Math.max(-1,Math.min(1,sample*factor));
+      }
+    }
+    return {channels:output,sampleRate:targetRate};
+  };
+  const encodeText=(text,options={})=>{
+    let value=String(text);
+    if(options.lineEnding==='lf'||options.lineEnding==='crlf')value=value.replace(/\r\n|\r|\n/g,options.lineEnding==='lf'?'\n':'\r\n');
+    const bytes=new TextEncoder().encode(value);
+    if(!options.utf8Bom)return bytes;
+    const result=new Uint8Array(bytes.length+3);result.set([0xef,0xbb,0xbf]);result.set(bytes,3);return result;
+  };
+  const namedOutput=(name,format,options={})=>{
+    const clean=s=>String(s||'').replace(/[<>:"/\\|?*\u0000-\u001f]/g,'_').slice(0,60);
+    const original=outputName(name,format),dot=original.lastIndexOf('.');
+    return (clean(options.prefix)+original.slice(0,dot)+clean(options.suffix)+original.slice(dot)).replace(/[. ]+$/,'');
+  };
   const checkArchiveSize=data=>{
     const b=new Uint8Array(data);if(b.length<4||b[0]!==0x50||b[1]!==0x4b)return;
     const v=new DataView(b.buffer,b.byteOffset,b.byteLength);let end=-1;
@@ -63,7 +128,7 @@
       p+=46+v.getUint16(p+28,true)+v.getUint16(p+30,true)+v.getUint16(p+32,true);
     }
   };
-  const sheetConvert=(data,from,to,XLSX,firstRowHeaders=true)=>{
+  const sheetConvert=(data,from,to,XLSX,firstRowHeaders=true,options={})=>{
     if(!XLSX)throw new Error('Spreadsheet engine is unavailable. Reload NEXUS.');
     checkArchiveSize(data);
     let book;
@@ -74,13 +139,17 @@
       book=XLSX.utils.book_new();XLSX.utils.book_append_sheet(book,sheet,'Sheet1');
     }else{
       const input=from==='tsv'?new TextDecoder().decode(data):data;
-      book=XLSX.read(input,{type:from==='tsv'?'string':'array',raw:from==='csv'||from==='tsv',FS:from==='tsv'?'\t':undefined,cellDates:true});
+      const separator=from==='tsv'?'\t':from==='csv'&&[',',';','\t','|'].includes(options.inputSeparator)?options.inputSeparator:undefined;
+      book=XLSX.read(input,{type:from==='tsv'?'string':'array',raw:from==='csv'||from==='tsv',FS:separator,cellDates:true});
     }
     if(!book.SheetNames.length)throw new Error('No worksheets were found.');
-    const sheet=book.Sheets[book.SheetNames[0]];
-    if(to==='json')return JSON.stringify(XLSX.utils.sheet_to_json(sheet,{header:firstRowHeaders?undefined:1,defval:'',raw:true}),null,2);
-    if(to==='csv'||to==='tsv')return XLSX.utils.sheet_to_csv(sheet,{FS:to==='tsv'?'\t':',',RS:'\r\n'});
+    const index=options.sheetIndex==null?0:Number(options.sheetIndex);
+    if(!Number.isInteger(index)||index<0||index>=book.SheetNames.length)throw new Error('The selected sheet number does not exist.');
+    const sheetName=book.SheetNames[index],sheet=book.Sheets[sheetName];
+    if(to==='json')return JSON.stringify(XLSX.utils.sheet_to_json(sheet,{header:firstRowHeaders?undefined:1,defval:'',raw:true}),null,options.compactJson?0:2);
+    if(to==='csv'||to==='tsv')return XLSX.utils.sheet_to_csv(sheet,{FS:to==='tsv'?'\t':[',',';','\t','|'].includes(options.outputSeparator)?options.outputSeparator:',',RS:options.lineEnding==='lf'?'\n':'\r\n'});
     if(!sheetTypes[to])throw new Error('Unsupported spreadsheet output.');
+    if(options.singleSheet){const single=XLSX.utils.book_new();XLSX.utils.book_append_sheet(single,sheet,sheetName);book=single;}
     return XLSX.write(book,{type:'array',bookType:sheetTypes[to],bookSST:false});
   };
   const wavEncode=(channels,sampleRate)=>{
@@ -193,8 +262,9 @@
     const obj=(id,write)=>{offsets[id]=length;put(id+' 0 obj\n');write();put('\nendobj\n');};
     put('%PDF-1.4\n');obj(1,()=>put('<< /Type /Catalog /Pages 2 0 R >>'));
     obj(2,()=>put('<< /Type /Pages /Count '+pages.length+' /Kids ['+pages.map((_,i)=>(3+i*3)+' 0 R').join(' ')+'] >>'));
-    pages.forEach(({bytes,width,height},i)=>{
-      const id=3+i*3,w=Math.min(842,width*.75,14400*width/height),h=w*height/width;
+    pages.forEach(({bytes,width,height,pageWidth,pageHeight},i)=>{
+      const id=3+i*3,custom=Number.isFinite(pageWidth)&&Number.isFinite(pageHeight)&&pageWidth>0&&pageHeight>0&&pageWidth<=14400&&pageHeight<=14400;
+      const w=custom?pageWidth:Math.min(842,width*.75,14400*width/height),h=custom?pageHeight:w*height/width;
       obj(id,()=>put('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+w+' '+h+'] /Resources << /XObject << /Im0 '+(id+1)+' 0 R >> >> /Contents '+(id+2)+' 0 R >>'));
       obj(id+1,()=>{put('<< /Type /XObject /Subtype /Image /Width '+width+' /Height '+height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+bytes.byteLength+' >>\nstream\n');put(bytes);put('\nendstream');});
       const content='q '+w+' 0 0 '+h+' 0 0 cm /Im0 Do Q';obj(id+2,()=>put('<< /Length '+enc.encode(content).length+' >>\nstream\n'+content+'\nendstream'));
@@ -251,5 +321,5 @@
       return walk(p);
     }).join('\n');
   };
-  return {formats,extension,kind,targets,outputName,outputExtension,textConvert,markupText,decodeText,sheetConvert,wavEncode,pcmEncode,pcmDecode,bmpEncode,tiffEncode,tiffDecode,gifEncode,jpegPdf,zipStore,documentWrite,documentRead};
+  return {formats,extension,kind,targets,outputName,outputExtension,namedOutput,textConvert,markupText,decodeText,encodeText,sheetConvert,imageLayout,processAudio,wavEncode,pcmEncode,pcmDecode,bmpEncode,tiffEncode,tiffDecode,gifEncode,jpegPdf,zipStore,documentWrite,documentRead};
 });

@@ -21,3 +21,25 @@
 .converter-actions{justify-content:flex-start}
 #converterStatus.is-error{color:var(--danger,#d44)}
 @media(max-width:600px){.converter-drop,.converter-drop.dragging{padding:15px}.converter-targets label{min-height:34px}.converter-page .button{max-width:100%;white-space:normal}}
+
+.converter-settings{padding:14px}
+.converter-settings>summary{font-size:1rem;cursor:pointer}
+.converter-settings fieldset{border:0;margin:12px 0 0;padding:0;min-width:0}
+.converter-presets{display:flex;align-items:end;flex-wrap:wrap;gap:9px;margin-bottom:14px}
+.converter-presets .converter-field{flex:1 1 155px}
+.converter-option-group{border:1px solid var(--line);border-radius:10px;background:var(--surface-2);padding:11px 13px;margin-top:9px}
+.converter-option-group summary{font-size:.9rem;font-weight:650;color:var(--ink)}
+.converter-option-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));gap:12px;align-items:end;margin-top:12px}
+.converter-field{display:grid!important;gap:5px;min-width:0;color:var(--ink-2);font-size:.82rem}
+.converter-field input,.converter-field select{width:100%;min-width:0;min-height:38px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink);padding:7px 9px}
+.converter-field input[type=color]{padding:4px;cursor:pointer}
+.converter-check{display:flex!important;align-items:center;gap:8px;min-height:38px;font-size:.82rem;line-height:1.4;cursor:pointer}
+.converter-option-group p{margin-top:10px;font-size:.78rem;color:var(--ink-3)}
+.converter-page :is(button,input,select,summary):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.converter-settings fieldset:disabled{opacity:.65}
+@media(max-width:600px){.converter-settings{padding:10px}.converter-option-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.converter-option-group{padding:9px}.converter-presets .button{flex:1 1 auto}}
+@media(max-width:360px){.converter-option-grid{grid-template-columns:1fr}}
+
+.converter-colors{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+.converter-colors button{width:27px;height:27px;border:1px solid var(--line);border-radius:8px;background:var(--swatch);cursor:pointer}
+.converter-colors button.selected{outline:2px solid var(--accent);outline-offset:2px}
