@@ -33,13 +33,13 @@ test('Text module attaches one delegated listener per event and exposes its rout
   for (const entries of listeners.values()) assert.equal(entries.length, 1);
   assert.deepEqual({...window.NEXUSTextTools.getState()}, {tool: 'overview', modes: 37, pinned: 0});
   const searchEntries = window.NEXUSTextTools.getSearchEntries();
-  assert.equal(searchEntries.length, 15);
+  assert.equal(searchEntries.length, 16);
   assert.ok(searchEntries.some(entry => entry.id === 'counter' && /character count/.test(entry.keywords)));
 });
 
-test('directory and all fifteen tool screens render their expected controls', () => {
+test('directory and all tool screens render their expected controls', () => {
   const {window, listeners, document} = loadUI();
-  const tools = ['counter', 'specific', 'encoding', 'transform', 'replace', 'unicode', 'compare', 'url', 'json', 'generator', 'markdown', 'markup', 'duplicates', 'template', 'delimited'];
+  const tools = ['master', 'counter', 'specific', 'encoding', 'transform', 'replace', 'unicode', 'compare', 'url', 'json', 'generator', 'markdown', 'markup', 'duplicates', 'template', 'delimited'];
   let html = window.NEXUSTextTools.render();
   assert.equal((html.match(/class="text-tool-card"/g) || []).length, tools.length);
   assert.equal((html.match(/class="icon text-tool-icon"/g) || []).length, tools.length, 'each tool should use its own vector icon');
@@ -84,6 +84,91 @@ test('directory and all fifteen tool screens render their expected controls', ()
   html = window.NEXUSTextTools.render();
   assert.match(html, /id="nexusReplaceWhole"[^>]*disabled/);
   assert.match(html, /word boundaries/);
+});
+
+test('Text Studio applies operations to its shared input', async () => {
+  const {window, listeners, document} = loadUI();
+  const input = {value:'b\na\nb'};
+  const output = {innerHTML:''};
+  const status = {textContent:'',classList:{toggle(){}}};
+  const elements = {'#nexusTextInput':input,'#masterResults':output,'#nexusTextStatus':status};
+  const root = {querySelector(selector){return elements[selector] || null;},querySelectorAll(){return [];}};
+  document.querySelector = selector => selector === '#nexusTextSuite' ? root : null;
+  window.NEXUSTextTools.open('master');
+  const choose = (id,checked) => listeners.get('change')[0]({target:{dataset:{masterChoice:id},checked}});
+  choose('unique-lines',true);
+  listeners.get('input')[0]({target:{id:'nexusTextInput',value:input.value,dataset:{textInput:'master'},matches:s=>s==='[data-text-input]'}});
+  const button = {dataset:{textAction:'master-run',textTool:'master'}};
+  listeners.get('click')[0]({target:{closest:s=>s==='[data-text-action]'?button:null},preventDefault(){}});
+  assert.match(output.innerHTML,/Remove duplicate lines/);
+  assert.match(output.innerHTML,/b\na/);
+  choose('json-pretty',true);
+  input.value='invalid JSON';
+  listeners.get('click')[0]({target:{closest:s=>s==='[data-text-action]'?button:null},preventDefault(){}});
+  assert.match(output.innerHTML,/Format JSON/);
+  assert.match(output.innerHTML,/JSON|Unexpected|Expected|position|end/i);
+});
+
+test('Text Studio offers individually labeled choices and readable result cards', () => {
+  const {window} = loadUI();
+  window.NEXUSTextTools.open('master');
+  const html = window.NEXUSTextTools.render();
+  assert.match(html,/data-master-choice="specific"/);
+  assert.match(html,/data-master-choice="encoding"/);
+  assert.match(html,/data-master-choice="compare"/);
+  assert.doesNotMatch(html,/nexusMasterOperation|nexusTextOutput/);
+  assert.match(html,/id="masterResults"/);
+});
+
+test('Text Studio runs configured tools and restores transferred input', () => {
+  const {window, listeners, document} = loadUI();
+  const fields = {
+    '#nexusTextInput':{value:'One one two'},
+    '#masterResults':{innerHTML:''},
+    '#masterFind':{value:'one'},
+    '#masterCase':{checked:false},
+    '#nexusTextStatus':{textContent:'',classList:{toggle(){}}}
+  };
+  const root = {querySelector(selector){return fields[selector] || null;},querySelectorAll(){return [];}};
+  document.querySelector = selector => selector === '#nexusTextSuite' ? root : null;
+  const click = dataset => listeners.get('click')[0]({
+    target:{closest:s=>s==='[data-text-action]'?{dataset}:null},preventDefault(){}
+  });
+  window.NEXUSTextTools.open('master');
+  listeners.get('change')[0]({target:{dataset:{masterChoice:'specific'},checked:true}});
+  listeners.get('input')[0]({target:{value:'One one two',dataset:{textInput:'master'},matches:s=>s==='[data-text-input]'}});
+  click({textAction:'master-run',textTool:'master'});
+  assert.match(fields['#masterResults'].innerHTML,/Count a phrase/);
+  assert.match(fields['#masterResults'].innerHTML,/Count: 2/);
+  click({textAction:'master-open',targetTool:'counter'});
+  assert.equal(window.NEXUSTextTools.getState().tool,'counter');
+  assert.match(window.NEXUSTextTools.render(),/Restore previous input/);
+  click({textAction:'restore-transfer',textTool:'counter'});
+  assert.doesNotMatch(window.NEXUSTextTools.render(),/Restore previous input/);
+});
+
+test('Text Studio updates its result while typing and displays errors', async () => {
+  const {window, listeners, document} = loadUI();
+  const fields = {
+    '#nexusTextInput':{value:'hello'},
+    '#masterResults':{innerHTML:''},
+    '#masterAuto':{checked:true},
+    '#nexusTextStatus':{textContent:'',classList:{toggle(){}}}
+  };
+  const root = {querySelector(selector){return fields[selector] || null;},querySelectorAll(){return [];}};
+  document.querySelector = selector => selector === '#nexusTextSuite' ? root : null;
+  window.NEXUSTextTools.open('master');
+  listeners.get('change')[0]({target:{dataset:{masterChoice:'upper'},checked:true}});
+  listeners.get('input')[0]({target:{value:'hello',dataset:{textInput:'master'},matches:s=>s==='[data-text-input]'}});
+  await new Promise(resolve=>setTimeout(resolve,230));
+  assert.match(fields['#masterResults'].innerHTML,/HELLO/);
+  assert.match(fields['#masterResults'].innerHTML,/Words/);
+  listeners.get('change')[0]({target:{dataset:{masterChoice:'json-pretty'},checked:true}});
+  fields['#nexusTextInput'].value='{';
+  const button={dataset:{textAction:'master-run',textTool:'master'}};
+  listeners.get('click')[0]({target:{closest:s=>s==='[data-text-action]'?button:null},preventDefault(){}});
+  assert.match(fields['#masterResults'].innerHTML,/Format JSON/);
+  assert.match(fields['#masterResults'].innerHTML,/is-error/);
 });
 
 test('Base64 to Morse is available through the delegated conversion control', async () => {

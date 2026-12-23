@@ -13,10 +13,11 @@
   const state = {
     tool:'overview', query:'', category:'All', inputs:Object.create(null), outputs:Object.create(null),
     modes:Object.create(null), options:{shift:3,key:'LEMON',rails:3,alphabet:'QWERTYUIOPASDFGHJKLZXCVBNM',version:0},
-    pins:new Set(readPins()), recent:[], detections:[], lastEncodingAction:null, notice:'', replacePreview:null, compare:null, compareMode:'line', unicodeRows:[], urlResult:null,
+    pins:new Set(readPins()), recent:[], transfers:Object.create(null), masterSelections:new Set(['count']),masterResults:[],detections:[], lastEncodingAction:null, notice:'', replacePreview:null, compare:null, compareMode:'line', unicodeRows:[], urlResult:null,
     duplicateMode:'line',duplicateCase:false,duplicateTrim:true,duplicateResults:null,markupMode:'html-escape',markdownHTML:'',templateValues:'',templateMissing:[],templateMissingMode:'preserve',generatorKind:'lorem',readingWpm:225,speakingWpm:130,specificOverlapping:false,jsonSortKeys:false,delimitedFrom:',',delimitedTo:'\t',delimitedPreview:null,conversionTarget:''
   };
   const tools = [
+    {id:'master',name:'Text Studio',category:'Workspace',icon:'Aa',description:'Use one text input for common operations and open specialized tools with your text ready.'},
     {id:'counter',name:'Text Counter',category:'Analyze',icon:'Aa',description:'Live character, word, sentence, line, reading-time, and word-frequency analysis.'},
     {id:'specific',name:'Specific Character Counter',category:'Analyze',icon:'1×',description:'Count a character or phrase with case and letter-only controls.'},
     {id:'encoding',name:'Encoder & Decoder',category:'Convert',icon:'⇄',description:'Encode, decode, or convert between 35 formats and 2 aliases with strict validation.'},
@@ -34,6 +35,7 @@
     {id:'delimited',name:'CSV & TSV Converter',category:'Convert',icon:'▦',description:'Convert comma, semicolon, tab, or pipe data with correct quoted-field and multiline handling.'}
   ];
   const toolIconPaths = {
+    master:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9h10M7 12h7M7 15h9"/>',
     counter:'<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h4"/>',
     specific:'<circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5M8.5 10.5h4"/>',
     encoding:'<path d="M4 7h15m-4-4 4 4-4 4M20 17H5m4-4-4 4 4 4"/>',
@@ -81,7 +83,7 @@
       <label class="text-pane"><span class="text-pane-title">Input <small>Tab-only memory</small></span><textarea id="nexusTextInput" data-text-input="${toolId}" placeholder="Type, paste, or drop text here…" spellcheck="false">${esc(inputFor(toolId))}</textarea></label>
       <label class="text-pane"><span class="text-pane-title">Output <small>${esc(outputFor(toolId).length.toLocaleString())} characters</small></span><textarea id="nexusTextOutput" readonly placeholder="Your result appears here…">${esc(outputFor(toolId))}</textarea></label>
     </div>
-    <div class="text-editor-actions">${runButton}<button class="button button-small" data-text-action="swap" data-text-tool="${toolId}">Swap</button><button class="button button-small" data-text-action="copy" data-text-tool="${toolId}">Copy output</button><button class="button button-small" data-text-action="paste" data-text-tool="${toolId}">Paste</button><button class="button button-small" data-text-action="download" data-text-tool="${toolId}">Download</button><button class="button button-quiet button-small" data-text-action="clear" data-text-tool="${toolId}">Clear</button><span id="nexusTextStatus" class="text-status" role="status" aria-live="polite">${esc(state.notice)}</span></div>
+    <div class="text-editor-actions">${runButton}<button class="button button-small" data-text-action="swap" data-text-tool="${toolId}">Swap</button><button class="button button-small" data-text-action="copy" data-text-tool="${toolId}">Copy output</button>${toolId!=='master'?`<button class="button button-small" data-text-action="master-output" data-text-tool="${toolId}">Use output in Studio</button>`:''}<button class="button button-small" data-text-action="paste" data-text-tool="${toolId}">Paste</button><button class="button button-small" data-text-action="download" data-text-tool="${toolId}">Download</button><button class="button button-quiet button-small" data-text-action="clear" data-text-tool="${toolId}">Clear</button><span id="nexusTextStatus" class="text-status" role="status" aria-live="polite">${esc(state.notice)}</span></div>
     ${config}`;
   };
   const renderDirectory = () => {
@@ -97,7 +99,7 @@
     </div>`;
   };
   const toolCard = tool => `<article class="text-tool-card"><button class="text-tool-main" data-text-open="${tool.id}"><span class="text-tool-glyph">${toolIcon(tool.id)}</span><span class="text-tool-copy"><strong>${esc(tool.name)}</strong><small>${esc(tool.description)}</small><em>${esc(tool.category)}</em></span></button><button class="text-pin-button ${state.pins.has(tool.id)?'active':''}" data-text-pin="${tool.id}" aria-label="${state.pins.has(tool.id)?'Unpin':'Pin'} ${esc(tool.name)}" title="${state.pins.has(tool.id)?'Unpin tool':'Pin tool'}">${state.pins.has(tool.id)?'◆':'◇'}</button></article>`;
-  const editorHeader = tool => `<header class="text-tool-heading"><div class="text-tool-title"><span class="text-tool-glyph">${toolIcon(tool.id)}</span><div><span class="eyebrow">${esc(tool.category)}</span><h1>${esc(tool.name)}</h1><p>${esc(tool.description)}</p></div></div><div class="text-tool-head-actions"><button class="text-pin-button ${state.pins.has(tool.id)?'active':''}" data-text-pin="${tool.id}" aria-label="${state.pins.has(tool.id)?'Unpin':'Pin'} ${esc(tool.name)}">${state.pins.has(tool.id)?'◆':'◇'}<span>${state.pins.has(tool.id)?'Pinned':'Pin'}</span></button>${tool.id==='encoding'?'':`<div class="text-import-compact" id="nexusTextDrop"><button class="button button-small" data-text-action="choose-file" title="Import TXT, Markdown, CSV, JSON, XML, or log text">⇧ Import</button><input id="nexusTextFile" type="file" accept=".txt,.md,.csv,.json,.xml,.log,.html,.htm,.css,.js,.yaml,.yml,.tsv,text/*,application/json,application/xml" hidden></div>`}</div></header>`;
+  const editorHeader = tool => `<header class="text-tool-heading"><div class="text-tool-title"><span class="text-tool-glyph">${toolIcon(tool.id)}</span><div><span class="eyebrow">${esc(tool.category)}</span><h1>${esc(tool.name)}</h1><p>${esc(tool.description)}</p></div></div><div class="text-tool-head-actions">${tool.id!=='master'?`<button class="button button-small" data-text-action="master-send" data-text-tool="${tool.id}">Open input in Studio</button>`:''}${state.transfers[tool.id]!==undefined?`<button class="button button-small" data-text-action="restore-transfer" data-text-tool="${tool.id}">Restore previous input</button>`:''}<button class="text-pin-button ${state.pins.has(tool.id)?'active':''}" data-text-pin="${tool.id}" aria-label="${state.pins.has(tool.id)?'Unpin':'Pin'} ${esc(tool.name)}">${state.pins.has(tool.id)?'◆':'◇'}<span>${state.pins.has(tool.id)?'Pinned':'Pin'}</span></button>${tool.id==='encoding'?'':`<div class="text-import-compact" id="nexusTextDrop"><button class="button button-small" data-text-action="choose-file" title="Import TXT, Markdown, CSV, JSON, XML, or log text">⇧ Import</button><input id="nexusTextFile" type="file" accept=".txt,.md,.csv,.json,.xml,.log,.html,.htm,.css,.js,.yaml,.yml,.tsv,text/*,application/json,application/xml" hidden></div>`}</div></header>`;
   const renderEncoding = () => {
     const mode=modeFor(),selected=core.modes.find(x=>x.id===mode)||core.modes[0];
     return `<div class="text-tool-workspace">
@@ -138,6 +140,7 @@
   const renderCompare = () => `<section class="card text-compare-panel"><div class="text-compare-inputs"><label class="text-pane"><span class="text-pane-title">Original</span><textarea id="nexusCompareA" data-text-compare="a" placeholder="Paste the first version…">${esc(state.compareA||'')}</textarea></label><label class="text-pane"><span class="text-pane-title">Revised</span><textarea id="nexusCompareB" data-text-compare="b" placeholder="Paste the second version…">${esc(state.compareB||'')}</textarea></label></div><div class="text-editor-actions"><label class="text-compare-mode">Compare by<select class="select-control" id="nexusCompareMode"><option value="line" ${state.compareMode==='line'?'selected':''}>Lines</option><option value="word" ${state.compareMode==='word'?'selected':''}>Words</option><option value="character" ${state.compareMode==='character'?'selected':''}>Characters</option></select></label><button class="button button-primary" data-text-action="compare">Compare text</button><button class="button button-small" data-text-action="swap-compare">Swap versions</button><span id="nexusTextStatus" class="text-status" role="status">${esc(state.notice)}</span></div>${renderCompareResult()}</section>`;
   const renderCompareResult = () => {
     const d=state.compare;if(!d)return '<p class="text-empty-copy">Differences will appear here. Comparison runs only when you press Compare.</p>';
+    if(d.lineEndingsOnly)return '<div class="text-diff-summary"><strong>Line endings differ</strong><span>The text matches after normalizing CRLF, CR, and LF line endings.</span></div>';
     const renderSide=(rows,label)=>`<section><h3>${label}</h3><pre>${rows.map(x=>`<span class="diff-${x.kind}">${d.mode==='line'?esc(x.kind==='added'?'+ ':x.kind==='removed'?'− ':'  '):''}${esc(x.text)}${d.mode==='line'?'\n':''}</span>`).join('')}</pre></section>`;
     return `<div class="text-diff-summary"><strong>${d.identical?'Texts are identical':'Differences found'}</strong><span>${d.truncated?'Inputs exceed 500,000 characters; showing at most the first 100,000 characters.':d.limited?'The alignment would be too large; showing each version without highlighting.':`${d.added} ${d.mode==='line'?'line':'token'}${d.added===1?'':'s'} added · ${d.removed} removed`}</span></div>${d.limited?`<div class="text-diff-columns">${renderSide(d.left.map(text=>({kind:'same',text})),'Original')}${renderSide(d.right.map(text=>({kind:'same',text})),'Revised')}</div>`:`<div class="text-diff-columns">${renderSide(d.left,'Original')}${renderSide(d.right,'Revised')}</div>`}`;
   };
@@ -160,13 +163,119 @@
     return `<div class="text-delimited-summary">${totalRows.toLocaleString()} rows · ${totalColumns.toLocaleString()} columns${totalRows>rows.length?` · first ${rows.length} shown`:''}</div><div class="text-delimited-table-wrap"><table class="text-delimited-table"><tbody>${rows.map(row=>`<tr>${row.map(value=>`<td>${esc(value)}</td>`).join('')}${row.length<totalColumns?Array.from({length:totalColumns-row.length},()=>'<td></td>').join(''):''}</tr>`).join('')}</tbody></table></div>`;
   };
   const renderDelimited = () => `<div class="text-tool-workspace"><section class="card text-config-panel"><div class="text-config-row"><label class="text-option">Source delimiter<select id="nexusDelimitedFrom" class="select-control"><option value="," ${state.delimitedFrom===','?'selected':''}>Comma (,)</option><option value=";" ${state.delimitedFrom===';'?'selected':''}>Semicolon (;)</option><option value="\t" ${state.delimitedFrom==='\t'?'selected':''}>Tab</option><option value="|" ${state.delimitedFrom==='|'?'selected':''}>Pipe (|)</option></select></label><button class="button button-small" data-text-action="delimited-swap">Swap delimiters</button><label class="text-option">Output delimiter<select id="nexusDelimitedTo" class="select-control"><option value="," ${state.delimitedTo===','?'selected':''}>Comma (,)</option><option value=";" ${state.delimitedTo===';'?'selected':''}>Semicolon (;)</option><option value="\t" ${state.delimitedTo==='\t'?'selected':''}>Tab</option><option value="|" ${state.delimitedTo==='|'?'selected':''}>Pipe (|)</option></select></label></div><p class="text-inline-note">Quoted fields support embedded delimiters, line breaks, and escaped quotes. Malformed quotes are reported instead of silently changing data.</p></section>${commonEditor('delimited',`<section class="card text-delimited-preview"><div class="text-section-heading"><h2>Parsed table preview</h2><span>Read only</span></div><div id="nexusDelimitedPreview">${renderDelimitedPreview()}</div></section>`)}</div>`;
-  const renderToolBody = id => ({encoding:renderEncoding,counter:renderCounters,specific:renderSpecific,transform:renderTransform,replace:renderReplace,unicode:renderUnicode,compare:renderCompare,url:renderUrl,json:renderJson,generator:renderGenerator,markdown:renderMarkdown,markup:renderMarkup,duplicates:renderDuplicates,template:renderTemplate,delimited:renderDelimited})[id]?.()||'';
+  const masterActions = [['count','Count text'],['upper','UPPERCASE'],['lower','lowercase'],['title','Title Case'],['sentence','Sentence case'],['trim','Trim whitespace'],['sort-lines','Sort lines'],['unique-lines','Remove duplicate lines'],['json-pretty','Format JSON'],['json-minify','Minify JSON'],['reverse-text','Reverse text']];
+  const masterGroups = transformGroups.map(([title,...actions])=>[title,...actions.filter(([id])=>!masterActions.some(([key])=>key===id))]);
+  const masterUtilities = [
+    ['Analyze',[['specific','Count a phrase'],['unicode','Inspect Unicode'],['duplicates','Find duplicates'],['compare','Compare text'],['url','Inspect URL']]],
+    ['Convert',[['encoding','Encode or decode'],['html-escape','Escape HTML'],['html-unescape','Unescape HTML'],['xml-escape','Escape XML'],['xml-unescape','Unescape XML'],['delimited','Convert delimited data']]],
+    ['Create',[['replace','Find and replace'],['markdown','Format Markdown'],['template','Fill a template'],['generator','Generate text']]]
+  ].map(([title,items])=>[title,...items]);
+  const masterOperation = (input,operation,options={}) => {
+    if(input.length>1000000)throw new Error('Text Studio supports up to 1 million characters per operation.');
+    if(operation==='count')return countResult(input).text;
+    if(operation==='json-pretty'||operation==='json-minify')return JSON.stringify(JSON.parse(input),null,operation==='json-pretty'?2:0);
+    if(operation==='specific'){const r=core.countSpecific(input,options.find||'',{caseSensitive:!!options.caseSensitive});return r.message+'\nCount: '+r.count;}
+    if(operation==='unicode')return core.unicodeRows(input,1000).map(r=>[r.position,r.display,r.codepoint,r.escape,r.utf8,r.category].join('\t')).join('\n');
+    if(operation==='duplicates'){const r=core.findDuplicates(input,{mode:options.unit||'line',caseSensitive:!!options.duplicateCase});return r.duplicates.map(x=>x.text+' ×'+x.count).join('\n')||'No duplicates found.';}
+    if(operation==='compare'){const r=core.compare(input,options.second||'',options.unit||'line');if(r.limited)throw new Error('Comparison is too large. Use the Text Compare tool for details.');return r.identical?'Texts are identical.':r.lineEndingsOnly?'Line endings differ.':r.left.filter(x=>x.kind==='removed').map(x=>'- '+x.text).concat(r.right.filter(x=>x.kind==='added').map(x=>'+ '+x.text)).join('\n');}
+    if(operation==='url'){const r=core.inspectURL(input);return JSON.stringify({parts:r.parts,queryParameters:r.params},null,2);}
+    if(operation==='encoding')return core[options.direction==='decode'?'decode':'encode'](options.format||'base64',input,state.options);
+    if(['html-escape','html-unescape','xml-escape','xml-unescape'].includes(operation))return core.markupConvert(operation,input);
+    if(operation==='delimited')return core.encodeDelimited(core.parseDelimited(input,options.from||','),options.to||'\t');
+    if(operation==='replace')return core.findReplace(input,options.find||'',options.replacement||'',{caseSensitive:!!options.caseSensitive,wholeWord:!!options.whole,regex:!!options.regex,replaceAll:!options.first}).text;
+    if(operation==='markdown')return core.formatMarkdown(input);
+    if(operation==='template')return core.renderTemplate(input,JSON.parse(options.values||'{}')).text;
+    if(operation==='generator')return core.randomText(options.kind||'words',options.count||20);
+    if(!masterActions.some(([key])=>key===operation)&&!masterGroups.some(([, ...actions])=>actions.some(([key])=>key===operation)))throw new Error('Choose an operation.');
+    return core.transform(input,operation);
+  };
+  const masterConfig = () => `<div class="text-master-config-fields" data-master-config="specific replace" hidden><label class="text-option">Find text<input id="masterFind"></label><label class="text-option" data-master-config="replace" hidden>Replacement<input id="masterReplacement"></label><label><input type="checkbox" id="masterCase"> Match case</label></div>
+    <div class="text-master-config-fields" data-master-config="compare" hidden><label class="text-option">Second text<textarea id="masterSecond" rows="3"></textarea></label></div>
+    <div class="text-master-config-fields" data-master-config="template" hidden><label class="text-option">Values as JSON<textarea id="masterValues" rows="3" placeholder='{"name":"Ada"}'></textarea></label></div>
+    <div class="text-master-config-fields" data-master-config="encoding" hidden><label class="text-option">Format<select id="masterFormat" class="select-control">${core.modes.map(m=>`<option value="${esc(m.id)}" ${(state.masterFormat||'base64')===m.id?'selected':''}>${esc(m.label||m.id)}</option>`).join('')}</select></label><label class="text-option">Direction<select id="masterDirection" class="select-control"><option value="encode">Encode</option><option value="decode">Decode</option></select></label><div id="masterFormatOptions">${renderModeOptions(state.masterFormat||'base64')}</div></div>
+    <div class="text-master-config-fields" data-master-config="delimited" hidden><label class="text-option">Source delimiter<select id="masterFrom" class="select-control"><option value=",">Comma</option><option value=";">Semicolon</option><option value="|">Pipe</option><option value="\t">Tab</option></select></label><label class="text-option">Output delimiter<select id="masterTo" class="select-control"><option value="\t">Tab</option><option value=",">Comma</option><option value=";">Semicolon</option><option value="|">Pipe</option></select></label></div>
+    <div class="text-master-config-fields" data-master-config="replace" hidden><label><input type="checkbox" id="masterWhole"> Whole words</label><label><input type="checkbox" id="masterRegex"> Regular expression</label><label><input type="checkbox" id="masterFirst"> First match only</label></div>
+    <div class="text-master-config-fields" data-master-config="compare" hidden><label class="text-option">Compare by<select id="masterUnit" class="select-control"><option value="line">Lines</option><option value="word">Words</option><option value="character">Characters</option></select></label></div>
+    <div class="text-master-config-fields" data-master-config="duplicates" hidden><label class="text-option">Find duplicate<select id="masterDuplicateUnit" class="select-control"><option value="line">Lines</option><option value="word">Words</option><option value="paragraph">Paragraphs</option></select></label><label><input type="checkbox" id="masterDuplicateCase"> Match case</label></div>
+    <div class="text-master-config-fields" data-master-config="generator" hidden><label class="text-option">Generate<select id="masterKind" class="select-control"><option value="words">Words</option><option value="numbers">Numbers</option><option value="ids">Demo IDs</option></select></label><label class="text-option">Count<input id="masterCount" type="number" min="1" max="500" value="20"></label></div>`.replace(/data-master-config="([^"]+)" hidden/g,(match,ops)=>ops.split(' ').some(op=>state.masterSelections.has(op))?match.replace(' hidden',''):match);
+  const updateMasterConfig = () => {
+    const root=$('#nexusTextSuite');if(!root)return;
+    for(const panel of root.querySelectorAll('[data-master-config]'))panel.hidden=!panel.dataset.masterConfig.split(' ').some(op=>state.masterSelections.has(op));
+  };
+  const readMasterConfig = operation => {
+    const field=id=>$('#nexusTextSuite','#master'+id);
+    return {find:field('Find')?.value,replacement:field('Replacement')?.value,caseSensitive:field('Case')?.checked,second:field('Second')?.value,values:field('Values')?.value,format:field('Format')?.value,direction:field('Direction')?.value,from:field('From')?.value,to:field('To')?.value,whole:field('Whole')?.checked,regex:field('Regex')?.checked,first:field('First')?.checked,unit:operation==='duplicates'?field('DuplicateUnit')?.value:field('Unit')?.value,duplicateCase:field('DuplicateCase')?.checked,kind:field('Kind')?.value,count:field('Count')?.value};
+  };
+  const masterLabels = new Map([...masterActions,...masterGroups.flatMap(g=>g.slice(1)),...masterUtilities.flatMap(g=>g.slice(1))]);
+  const countResult = input => {
+    const d=core.countText(input,{readingWpm:state.readingWpm,speakingWpm:state.speakingWpm});
+    const duration=n=>!n?'0 sec':n*60<1?'< 1 sec':n<1?Math.round(n*60)+' sec':Math.floor(n)+' min'+(Math.round((n%1)*60)?' '+Math.round((n%1)*60)+' sec':'');
+    const metrics=[['Words',d.words],['Characters',d.characters],['Sentences',d.sentences],['Paragraphs',d.paragraphs],['Lines',d.lines],['Reading time',duration(d.readingMinutes)],['Speaking time',duration(d.speakingMinutes)]];
+    const details=[['Visible characters',d.graphemes],['UTF-8 bytes',d.utf8Bytes],['Without spaces',d.withoutSpaces],['Without whitespace',d.withoutWhitespace],['Letters',d.letters],['Uppercase',d.uppercase],['Lowercase',d.lowercase],['Numbers',d.numbers],['Punctuation',d.punctuation],['Symbols',d.symbols],['Whitespace',d.whitespace],['Spaces',d.spaces],['Tabs',d.tabs],['Line breaks',d.lineBreaks],['Unique words',d.uniqueWords],['Average word length',d.averageWordLength.toFixed(1)],['Average sentence length',d.averageSentenceLength.toFixed(1)]];
+    const frequency=d.frequency.slice(0,10);
+    const text=[...metrics,...details].map(([label,value])=>label+': '+value).concat(frequency.length?['Frequent words: '+frequency.map(([w,n])=>w+' ('+n+')').join(', ')]:[]).join('\n');
+    return {metrics,details,frequency,text};
+  };
+  const renderMasterResults = () => !state.masterResults.length?'<p class="text-empty-copy">Select one or more operations and enter text to see results.</p>':state.masterResults.map(r=>`<article class="text-master-result card">
+    <header><h3>${esc(r.label)}</h3>${r.error?'':`<button class="button button-small" data-text-action="master-copy-result" data-result-id="${esc(r.id)}">Copy</button>`}</header>
+    ${r.error?`<p class="text-status is-error">${esc(r.error)}</p>`:r.metrics?`<div class="text-master-metrics">${r.metrics.map(([label,value])=>`<div><strong>${esc(value)}</strong><span>${esc(label)}</span></div>`).join('')}</div>
+      <details class="text-master-details"><summary>More counts and frequent words</summary><dl>${r.details.map(([label,value])=>`<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>${r.frequency.length?`<p>Frequent words</p><ul>${r.frequency.map(([word,n])=>`<li>${esc(word)} <strong>${n}</strong></li>`).join('')}</ul>`:''}</details>`:`<pre class="text-master-result-content">${esc(r.text||'Empty result')}</pre>`}
+    </article>`).join('');
+  const publishMasterResults = () => setOutput('master',state.masterResults.filter(r=>!r.error).map(r=>r.label+'\n'+r.text).join('\n\n'));
+  let masterTimer;
+  const runMaster = (automatic=false) => {
+    clearTimeout(masterTimer);
+    if(automatic&&$('#nexusTextSuite','#masterAuto')?.checked===false)return;
+    const input=getInput('master');
+    if(automatic&&input.length>100000){setNotice('Large input: select Run to refresh results.');return;}
+    state.masterResults=[];
+    for(const operation of state.masterSelections){
+      if(!input&&operation!=='generator')continue;
+      if(automatic&&(operation==='generator'||operation==='replace'&&$('#nexusTextSuite','#masterRegex')?.checked))continue;
+      const result={id:operation,label:masterLabels.get(operation)||operation};
+      try{
+        if(operation==='count')Object.assign(result,countResult(input));
+        else result.text=String(masterOperation(input,operation,readMasterConfig(operation)));
+      }catch(error){result.error=error.message||'Could not run this operation.';}
+      state.masterResults.push(result);
+    }
+    publishMasterResults();
+    setNotice(state.masterResults.length?state.masterResults.length+' result cards updated.':state.masterSelections.size?'Enter text or select Run.':'Select at least one operation.');
+  };
+  const scheduleMaster = () => {
+    clearTimeout(masterTimer);
+    masterTimer=setTimeout(()=>{if(state.tool==='master'&&document.querySelector('#nexusTextSuite'))runMaster(true);},180);
+  };
+  const masterChoice = ([id,label]) => `<label class="text-master-choice"><input type="checkbox" data-master-choice="${esc(id)}" ${state.masterSelections.has(id)?'checked':''}><span>${esc(label)}</span></label>`;
+  const masterChoices = () => {
+    const quick=masterActions.slice(0,7),groups=[['More quick operations',...masterActions.slice(7)],...masterGroups,...masterUtilities];
+    return `<div class="text-master-choices">${quick.map(masterChoice).join('')}</div>
+      <details class="text-master-details"><summary>More operations</summary>${groups.filter(g=>g.length>1).map(([title,...items])=>`<fieldset><legend>${esc(title)}</legend><div class="text-master-choices">${items.map(masterChoice).join('')}</div></fieldset>`).join('')}</details>`;
+  };
+  const renderMaster = () => `<div class="text-tool-workspace text-master">
+    <section class="card text-master-config"><div class="text-section-heading"><h2>Choose results</h2><span>Select any number</span></div>
+      ${masterChoices()}
+      <div class="text-config-row">
+      <button class="button button-primary" data-text-action="master-run" data-text-tool="master">Run</button>
+      <button class="button button-small" data-text-action="master-example" data-text-tool="master">Try example</button>
+      <label class="text-check"><input type="checkbox" id="masterAuto" checked> Update as I type</label></div>
+      ${masterConfig()}
+      <details class="text-master-tools"><summary>All specialized tools</summary><p class="text-inline-note">Open a tool with the current input copied into it.</p>
+      <div class="text-master-links">${tools.filter(t=>t.id!=='master').map(t=>`<button class="button button-small" data-text-action="master-open" data-target-tool="${t.id}">${toolIcon(t.id)}${esc(t.name)}</button>`).join('')}</div></details></section>
+    <label class="text-pane"><span class="text-pane-title">Input <small>Local to this tab</small></span><textarea id="nexusTextInput" data-text-input="master" placeholder="Type or paste text here…" spellcheck="false">${esc(inputFor('master'))}</textarea></label>
+    <div class="text-editor-actions"><span id="nexusTextStatus" class="text-status" role="status" aria-live="polite">${esc(state.notice||'Enter text or try the example.')}</span>
+      <button class="button button-small" data-text-action="paste" data-text-tool="master">Paste</button><button class="button button-quiet button-small" data-text-action="clear" data-text-tool="master">Clear</button>
+    </div>
+    <section class="text-master-results" aria-label="Results"><div class="text-section-heading"><h2>Results</h2></div><div id="masterResults" aria-live="polite">${renderMasterResults()}</div></section>
+  </div>`;
+  const renderToolBody = id => ({master:renderMaster,encoding:renderEncoding,counter:renderCounters,specific:renderSpecific,transform:renderTransform,replace:renderReplace,unicode:renderUnicode,compare:renderCompare,url:renderUrl,json:renderJson,generator:renderGenerator,markdown:renderMarkdown,markup:renderMarkup,duplicates:renderDuplicates,template:renderTemplate,delimited:renderDelimited})[id]?.()||'';
   const render = () => {
     const tool=descFor(state.tool);
     return `<main id="nexusTextSuite" class="text-suite">${!tool?renderDirectory():`<div class="text-tool-page">${editorHeader(tool)}${renderToolBody(tool.id)}</div>`}</main>`;
   };
   const refreshRoot = () => {const content=document.querySelector('#content');if(content&&document.querySelector('#nexusTextSuite'))content.innerHTML=render();};
   const refreshOutput = toolId => {
+    if(toolId==='master'){const results=$('#nexusTextSuite','#masterResults');if(results)results.innerHTML=renderMasterResults();return;}
     const out=$('#nexusTextSuite','#nexusTextOutput');if(out)out.value=outputFor(toolId);
     const count=$('#nexusTextSuite','#nexusTextOutputCount');if(count)count.textContent=`${outputFor(toolId).length.toLocaleString()} characters`;
   };
@@ -218,7 +327,7 @@
   const safeFilename = (name,fallback='nexus-text-output.txt') => {const base=String(name||'').replace(/[\\/:*?"<>|\u0000-\u001f]/g,'-').trim().slice(0,90);return base||fallback;};
   const download = (value,filename) => {const blob=new Blob([String(value)],{type:'text/plain;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=safeFilename(filename);a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
   const copyText = async value => {if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(value);return;}const ta=document.createElement('textarea');ta.value=value;ta.style.position='fixed';ta.style.opacity='0';document.body.append(ta);ta.select();const ok=document.execCommand('copy');ta.remove();if(!ok)throw new Error('Clipboard access is unavailable. Select the output and copy it manually.');};
-  const setInputValue = (tool,value) => {state.inputs[tool]=String(value);const el=$('#nexusTextSuite','#nexusTextInput');if(el)el.value=String(value);if(tool==='encoding'&&state.lastEncodingAction)reprocessEncoding();};
+  const setInputValue = (tool,value) => {state.inputs[tool]=String(value);const el=$('#nexusTextSuite','#nexusTextInput');if(el)el.value=String(value);if(tool==='master')scheduleMaster();if(tool==='encoding'&&state.lastEncodingAction)reprocessEncoding();};
   const reprocessEncoding = () => {try{const input=inputFor('encoding'),mode=modeFor(),max=['base58','base36','base62','base58check'].includes(mode)?8192:1000000;if(input.length>max)throw new Error(`This format is limited to ${max.toLocaleString()} input characters.`);let value;if(mode==='base58check'&&state.lastEncodingAction==='decode'){const decoded=core.decodeBase58Check(input);value=decoded.payload;state.lastBase58Version=decoded.version;setNotice(`Checksum verified; version byte ${decoded.version}.`);}else value=core[state.lastEncodingAction](mode,input,optionsFor());state.outputs.encoding=value;refreshOutput('encoding');}catch(error){state.outputs.encoding='';refreshOutput('encoding');setNotice(`Waiting for valid ${state.lastEncodingAction==='encode'?'text':'encoded input'}: ${error.message}`,true);}};
   const openTool = id => {state.tool=descFor(id)?id:'overview';state.notice='';state.detections=[];if(state.tool!=='overview')state.recent=[state.tool,...state.recent.filter(x=>x!==state.tool)].slice(0,5);refreshRoot();if(state.tool==='counter'||state.tool==='specific'||state.tool==='unicode')updateCounterView();if(typeof window.dispatchEvent==='function'&&typeof CustomEvent==='function')window.dispatchEvent(new CustomEvent('nexus-text-tool-change',{detail:{tool:state.tool}}));};
   const importFile = async file => {
@@ -234,9 +343,23 @@
     else{setInputValue(id,text);state.outputs[id]='';if(state.tool==='markdown')state.markdownHTML='';if(state.tool==='duplicates')state.duplicateResults=null;if(state.tool==='delimited')state.delimitedPreview=null;if(state.tool==='url')state.urlResult=null;if(state.tool==='template')state.templateMissing=[];refreshOutput(id);}
     state.detections=[];refreshRoot();if(resumeEncoding){state.lastEncodingAction=resumeEncoding;reprocessEncoding();}setNotice(warning?`${file.name} loaded with a warning: ${warning}`:`${file.name} loaded in this tab. Nothing was uploaded.`,!!warning);updateCounterView();
   };
+  const transferText = (target,value) => {
+    state.transfers[target]??={input:inputFor(target),output:outputFor(target),compareA:state.compareA,masterResults:state.masterResults};
+    state.inputs[target]=String(value??'');state.outputs[target]='';
+    if(target==='master')state.masterResults=[];
+    if(target==='compare'){state.compareA=String(value??'');state.compare=null;}
+    if(target==='encoding')state.lastEncodingAction=null;
+    openTool(target);if(target==='master')scheduleMaster();setNotice('Text transferred. You can restore the previous input.');
+  };
   const handleAction = async (button,event) => {
     const action=button.dataset.textAction,tool=button.dataset.textTool||state.tool;
     try{
+      if(action==='master-run'){runMaster();return;}
+      if(action==='master-example'){setInputValue('master','Hello, NEXUS!\nThis is a text example.');runMaster();return;}
+      if(action==='master-copy-result'){const result=state.masterResults.find(r=>r.id===button.dataset.resultId);if(!result||result.error)throw new Error('No result is available.');await copyText(result.text||'');setNotice('Result copied.');return;}
+      if(action==='master-open'){const id=button.dataset.targetTool;if(!descFor(id)||id==='master')return;transferText(id,inputFor('master'));return;}
+      if(action==='master-send'||action==='master-output'){const value=action==='master-output'?outputFor(tool):(tool==='compare'?state.compareA||'':inputFor(tool));transferText('master',value);return;}
+      if(action==='restore-transfer'){const previous=state.transfers[tool];if(!previous)return;state.inputs[tool]=previous.input;state.outputs[tool]=previous.output;if(tool==='master')state.masterResults=previous.masterResults;if(tool==='compare'){state.compareA=previous.compareA;state.compare=null;}delete state.transfers[tool];openTool(tool);setNotice('Previous input restored.');return;}
       if(action==='choose-file'){$('#nexusTextSuite','#nexusTextFile')?.click();return;}
       if(action==='markdown-preview'){const source=getInput('markdown');state.markdownHTML=core.markdownToHTML(source);const preview=$('#nexusTextSuite','#nexusMarkdownPreview');if(preview)preview.innerHTML=state.markdownHTML||'<p class="text-empty-copy">There is nothing to preview yet.</p>';setNotice('Safe Markdown preview updated. Raw HTML was treated as text.');return;}
       if(action==='markdown-format'){const source=getInput('markdown');setOutput('markdown',core.formatMarkdown(source));state.markdownHTML=core.markdownToHTML(outputFor('markdown'));const preview=$('#nexusTextSuite','#nexusMarkdownPreview');if(preview)preview.innerHTML=state.markdownHTML||'<p class="text-empty-copy">There is nothing to preview yet.</p>';setNotice('Formatted Markdown is ready in the output pane.');return;}
@@ -269,7 +392,7 @@
       if(action==='swap'||action==='swap-compare'){if(action==='swap-compare'){const a=state.compareA||'',b=state.compareB||'';state.compareA=b;state.compareB=a;refreshRoot();return;}const output=outputFor(tool),input=getInput(tool);if(tool==='encoding')state.lastEncodingAction=null;setInputValue(tool,output);setOutput(tool,input);state.detections=[];updateCounterView();setNotice('Input and output swapped.');return;}
       if(action==='copy'){const value=outputFor(tool);if(!value)throw new Error('There is no output to copy.');await copyText(value);setNotice('Copied to clipboard.');return;}
       if(action==='paste'){const text=await navigator.clipboard.readText();setInputValue(tool,text);updateCounterView();setNotice('Pasted from clipboard.');return;}
-      if(action==='clear'){if(tool==='encoding')state.lastEncodingAction=null;if(tool==='url')state.urlResult=null;if(tool==='markdown')state.markdownHTML='';if(tool==='duplicates')state.duplicateResults=null;if(tool==='delimited')state.delimitedPreview=null;if(tool==='template'){state.templateValues='';state.templateMissing=[];}setInputValue(tool,'');setOutput(tool,'');state.detections=[];state.notice='';state.replacePreview=null;updateCounterView();refreshRoot();return;}
+      if(action==='clear'){if(tool==='master')state.masterResults=[];if(tool==='encoding')state.lastEncodingAction=null;if(tool==='url')state.urlResult=null;if(tool==='markdown')state.markdownHTML='';if(tool==='duplicates')state.duplicateResults=null;if(tool==='delimited')state.delimitedPreview=null;if(tool==='template'){state.templateValues='';state.templateMissing=[];}setInputValue(tool,'');setOutput(tool,'');state.detections=[];state.notice='';state.replacePreview=null;updateCounterView();refreshRoot();return;}
       if(action==='download'){const value=outputFor(tool);if(!value)throw new Error('There is no output to download.');const delimExt=state.delimitedTo==='\t'?'tsv':'csv';download(value,tool==='json'?'nexus-formatted.json':tool==='markdown'?'nexus-formatted.md':tool==='markup'&&state.markupMode.startsWith('xml')?'nexus-markup.xml':tool==='delimited'?`nexus-converted.${delimExt}`:'nexus-text-output.txt');setNotice('Downloaded a local text file.');return;}
       if(action==='compare'){if((state.compareA||'').length>500000||(state.compareB||'').length>500000)throw new Error('Text comparison is limited to 500,000 characters per side.');state.compare=core.compare(state.compareA||'',state.compareB||'',state.compareMode||'line');refreshRoot();return;}
       if(action==='url-parse'){const result=core.inspectURL(getInput('url'));state.urlResult=result;setOutput('url',JSON.stringify({parts:result.parts,queryParameters:result.params},null,2));setNotice('Parsed locally. The URL was not opened.');refreshRoot();return;}
@@ -296,7 +419,8 @@
   listenerRoot.addEventListener('input',event=>{
     const root=document.querySelector('#nexusTextSuite');if(!root)return;const target=event.target;
     if(target.id==='nexusTextToolSearch'){state.query=target.value;const q=state.query.toLocaleLowerCase(),library=root.querySelector('#nexusTextToolResults'),cards=library?[...library.querySelectorAll('.text-tool-card')]:[],count=cards.filter(card=>{const text=card.textContent.toLocaleLowerCase(),show=!q||text.includes(q);card.hidden=!show;return show;}).length,countEl=root.querySelector('#nexusTextToolCount'),empty=root.querySelector('#nexusTextNoResults');if(countEl)countEl.textContent=`${count} tools`;if(empty)empty.hidden=count>0;return;}
-    if(target.matches?.('[data-text-input]')){const id=target.dataset.textInput;state.inputs[id]=target.value;if(id==='encoding'){const count=$('#nexusTextSuite','#nexusTextInputCount');if(count)count.textContent=`${target.value.length.toLocaleString()} characters`;state.detections=[];const det=$('#nexusTextSuite','#nexusTextDetection');if(det)det.innerHTML='';if(state.lastEncodingAction)reprocessEncoding();}else if(id==='markdown'){state.markdownHTML='';const preview=$('#nexusTextSuite','#nexusMarkdownPreview');if(preview)preview.innerHTML='<p class="text-empty-copy">Source changed. Choose Preview to refresh this safe preview.</p>';}else if(id==='duplicates'){state.duplicateResults=null;const panel=$('#nexusTextSuite','#nexusDuplicateResults');if(panel)panel.innerHTML=renderDuplicateResults();}else if(id==='delimited'){state.delimitedPreview=null;state.outputs.delimited='';refreshOutput('delimited');const preview=$('#nexusTextSuite','#nexusDelimitedPreview');if(preview)preview.innerHTML=renderDelimitedPreview();}scheduleAnalysisUpdate();return;}
+    if(target.matches?.('[data-text-input]')){const id=target.dataset.textInput;state.inputs[id]=target.value;if(id==='master'){scheduleMaster();return;}if(id==='encoding'){const count=$('#nexusTextSuite','#nexusTextInputCount');if(count)count.textContent=`${target.value.length.toLocaleString()} characters`;state.detections=[];const det=$('#nexusTextSuite','#nexusTextDetection');if(det)det.innerHTML='';if(state.lastEncodingAction)reprocessEncoding();}else if(id==='markdown'){state.markdownHTML='';const preview=$('#nexusTextSuite','#nexusMarkdownPreview');if(preview)preview.innerHTML='<p class="text-empty-copy">Source changed. Choose Preview to refresh this safe preview.</p>';}else if(id==='duplicates'){state.duplicateResults=null;const panel=$('#nexusTextSuite','#nexusDuplicateResults');if(panel)panel.innerHTML=renderDuplicateResults();}else if(id==='delimited'){state.delimitedPreview=null;state.outputs.delimited='';refreshOutput('delimited');const preview=$('#nexusTextSuite','#nexusDelimitedPreview');if(preview)preview.innerHTML=renderDelimitedPreview();}scheduleAnalysisUpdate();return;}
+    if(target.id?.startsWith('master')&&state.tool==='master'){scheduleMaster();return;}
     if(target.matches?.('[data-text-option]')){state.options[target.dataset.textOption]=target.value;return;}
     if(target.id==='nexusSpecificTarget'){state.specificTarget=target.value;updateCounterView();return;}
     if(target.id==='nexusCompareA'){state.compareA=target.value;return;}if(target.id==='nexusCompareB'){state.compareB=target.value;return;}
@@ -306,6 +430,9 @@
   });
   listenerRoot.addEventListener('change',event=>{
     const root=document.querySelector('#nexusTextSuite');if(!root)return;const target=event.target;
+    if(target.dataset?.masterChoice&&state.tool==='master'){const id=target.dataset.masterChoice;if(target.checked)state.masterSelections.add(id);else{state.masterSelections.delete(id);state.masterResults=state.masterResults.filter(r=>r.id!==id);publishMasterResults();}updateMasterConfig();scheduleMaster();return;}
+    if(target.id==='masterFormat'){state.masterFormat=target.value;const panel=$('#nexusTextSuite','#masterFormatOptions');if(panel)panel.innerHTML=renderModeOptions(target.value);scheduleMaster();return;}
+    if(target.id?.startsWith('master')&&state.tool==='master'){if(target.id==='masterAuto'&&!target.checked)clearTimeout(masterTimer);else scheduleMaster();return;}
     if(target.id==='nexusTextMode'){state.modes.encoding=target.value;state.notice='';state.detections=[];refreshRoot();if(state.lastEncodingAction)reprocessEncoding();else{state.outputs.encoding='';refreshOutput('encoding');setNotice('Format changed. Choose Encode or Decode.');}return;}
     if(target.id==='nexusTextTargetFormat'){state.conversionTarget=target.value;return;}
     if(target.id==='nexusMarkupMode'){state.markupMode=target.value;const hint=$('#nexusTextSuite','#nexusMarkupHint');if(hint)hint.textContent=({ 'html-escape':'Escapes HTML-sensitive characters for safe text display.','html-unescape':'Decodes numeric references and a documented set of common HTML names.','xml-escape':'Escapes the five XML-sensitive characters.','xml-unescape':'Strictly decodes the five predefined XML entities and valid XML numeric references.'})[state.markupMode]||'Markup conversion runs locally.';return;}
@@ -320,7 +447,7 @@
   listenerRoot.addEventListener('dragover',event=>{const root=event.target.closest?.('#nexusTextDrop');if(root){event.preventDefault();root.classList.add('drag-over');}});
   listenerRoot.addEventListener('dragleave',event=>{const root=event.target.closest?.('#nexusTextDrop');if(root&&!root.contains(event.relatedTarget))root.classList.remove('drag-over');});
   listenerRoot.addEventListener('drop',event=>{const root=event.target.closest?.('#nexusTextDrop');if(!root||!document.querySelector('#nexusTextSuite'))return;event.preventDefault();root.classList.remove('drag-over');const file=event.dataTransfer?.files?.[0];if(file)void importFile(file).catch(e=>setNotice(e.message,true));});
-  const searchAliases={counter:'character count word count sentence count reading time speaking time frequency',specific:'character frequency count phrase case sensitive overlapping',encoding:'encoder decoder base64 hexadecimal binary url morse cipher convert',transform:'cleanup case conversion whitespace lines slug normalize',replace:'find replace regex search text',unicode:'code point grapheme utf 8 invisible character inspect',url:'url parser query parameters inspect',compare:'diff changes original revised',json:'json formatter validator pretty print minify',markdown:'markdown preview safe formatter',markup:'html xml entity escape unescape encode decode',duplicates:'duplicate repeated lines paragraphs words',template:'placeholder merge fill date time',generator:'generate lorem random text words numbers ids',delimited:'csv tsv delimiter table quoted fields'};
+  const searchAliases={master:'all tools master text studio quick operations',counter:'character count word count sentence count reading time speaking time frequency',specific:'character frequency count phrase case sensitive overlapping',encoding:'encoder decoder base64 hexadecimal binary url morse cipher convert',transform:'cleanup case conversion whitespace lines slug normalize',replace:'find replace regex search text',unicode:'code point grapheme utf 8 invisible character inspect',url:'url parser query parameters inspect',compare:'diff changes original revised',json:'json formatter validator pretty print minify',markdown:'markdown preview safe formatter',markup:'html xml entity escape unescape encode decode',duplicates:'duplicate repeated lines paragraphs words',template:'placeholder merge fill date time',generator:'generate lorem random text words numbers ids',delimited:'csv tsv delimiter table quoted fields'};
   const getSearchEntries=()=>tools.map(tool=>({id:tool.id,name:tool.name,category:tool.category,description:tool.description,keywords:`${tool.category} ${tool.name} ${tool.description} ${searchAliases[tool.id]||''}`}));
   window.NEXUSTextTools={render,open:openTool,getSearchEntries,getState:()=>({tool:state.tool,modes:core.modes.length,pinned:state.pins.size})};
 })();

@@ -1,5 +1,7 @@
 # NEXUS Web
 
+See [File Converter](NEXUS-FILE-CONVERTER.md) for supported local formats and limitations.
+
 NEXUS Web is a static, local-first workspace. It has no NEXUS server, account, telemetry, or cloud data API. Workspace records are stored in IndexedDB. Uploaded file contents use the browser's Origin Private File System when available and fall back to IndexedDB. This build does not bundle SQLite compiled to WebAssembly; IndexedDB is the main record store.
 
 ## Run it

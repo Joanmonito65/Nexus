@@ -6,10 +6,17 @@ const path = require('node:path');
 const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
 const styles = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
 
-test('editor shell recognizes compound editor name rows including Drawings', () => {
-  assert.ok(app.includes('body.matchAll(/<div class="([^"]*)">/g)'));
-  assert.ok(app.includes('(?:^|\\s)(?:editor-name-row|pro-sheet-head|drawing-name-row)(?:\\s|$)'));
-  assert.match(app, /class="button button-quiet editor-inline-close" data-action="close-modal">\$\{icon\('x'\)\}<span>Close editor<\/span><\/button>/);
+test('editor shell mounts actions on all supported name rows', () => {
+  assert.match(app, /querySelector\('\.editor-name-row,\.pro-sheet-head,\.drawing-name-row'\)/);
+  assert.match(app, /if\(row\)row\.append\(actions\);else host\?\.prepend\(actions\)/);
+  assert.match(app, /class="button button-quiet editor-inline-close" data-action="close-modal"/);
+});
+
+test('editor disclosure and tab handlers are scoped to editor controls', () => {
+  assert.match(app, /\['doc-more','presentation-more','presentation-more-2','presentation-more-3'\]/);
+  assert.match(app, /menu\.classList\.toggle\('hidden',!opening\)/);
+  assert.match(app, /target\.setRangeText\('\\t',target\.selectionStart,target\.selectionEnd,'end'\)/);
+  assert.match(styles, /\.editor-modal \.presentation-progressive-menu\.hidden/);
 });
 
 test('drawing shell forwards its explicit save and editable export actions', () => {

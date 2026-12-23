@@ -2226,13 +2226,25 @@ input[type="range"]:disabled{cursor:not-allowed;opacity:.5;}
 
 /* Wide sidebars arrange navigation in two columns, keeping section headings full width. */
 @media(min-width:761px){
-  :root[data-dashboard-mode="wide"] .navigation{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;align-items:start;gap:3px 8px}
+  :root[data-dashboard-mode="wide"] .navigation{display:grid;grid-template-columns:repeat(var(--dashboard-columns,2),minmax(0,1fr));align-content:start;align-items:start;gap:3px 8px}
   :root[data-dashboard-mode="wide"] .navigation .nav-section{grid-column:1/-1;margin:12px 9px 4px}
   :root[data-dashboard-mode="wide"] .navigation .nav-item{min-width:0;margin:0;gap:8px}
   :root[data-dashboard-mode="wide"] .navigation .nav-item>span:not(.nav-icon){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  :root[data-dashboard-mode="wide"] .sidebar-bottom{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px}
+  :root[data-dashboard-mode="wide"] .sidebar-bottom{display:grid;grid-template-columns:repeat(var(--dashboard-columns,2),minmax(0,1fr));gap:4px 8px}
   :root[data-dashboard-mode="wide"] .sidebar-bottom .storage-mini,:root[data-dashboard-mode="wide"] .sidebar-bottom .sidebar-foot{grid-column:1/-1}
   :root[data-dashboard-resize-motion="smooth"] .sidebar{transition:width .16s ease,transform .22s ease,height .16s ease}
   :root[data-dashboard-resize-motion="smooth"] .main-shell{transition:margin-left .16s ease,margin-right .16s ease,padding .16s ease}
   :root[data-dashboard-resize-motion="instant"] .sidebar,:root[data-dashboard-resize-motion="instant"] .main-shell{transition:none!important}
 }
+
+/* Keep expanded editor tools outside the scrolling toolbar. */
+.editor-modal .doc-more-menu{position:static;inset:auto;width:100%;max-width:100%;box-shadow:none}
+.editor-modal .doc-more-menu.hidden,
+.editor-modal .presentation-progressive-menu.hidden,
+.editor-modal .presentation-progressive-tier.hidden{display:none!important}
+.editor-modal .presentation-progressive-menu.nexus-horizontal-toolbar:not(.hidden){display:grid!important;overflow:visible!important;touch-action:auto}
+.editor-modal .presentation-progressive-tier{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.editor-modal .pro-sheet-more-tools[open]>section{position:fixed;top:auto;left:max(12px,calc((100vw - 720px)/2));right:max(12px,calc((100vw - 720px)/2));bottom:calc(14px + env(safe-area-inset-bottom));min-width:0;max-width:none;max-height:55vh;overflow:auto}
+.text-master-links{display:flex;flex-wrap:wrap;gap:8px}
+.text-master-tools{margin-top:12px}
+.text-master-tools summary{cursor:pointer;color:var(--ink-2);font-weight:650}

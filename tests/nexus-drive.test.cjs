@@ -42,6 +42,19 @@ const build = (items, overrides = {}) => drive.render({
   api: makeApi(items, overrides.filePreviews), ...overrides
 });
 
+test('Drive tag filter only lists matching items in the current workspace', () => {
+  const items = [
+    { id: 'a', workspaceId: 'ws-a', type: 'note', name: 'Alpha', tags: ['Work'] },
+    { id: 'b', workspaceId: 'ws-a', type: 'note', name: 'Beta', tags: ['Home'] },
+    { id: 'c', workspaceId: 'ws-b', type: 'note', name: 'Private', tags: ['Other'] }
+  ];
+  const html = build(items, {tag: 'Work'});
+  assert.match(html, /data-action="drive-open:a"/);
+  assert.doesNotMatch(html, /data-action="drive-open:b"|Private|value="Other"/);
+  assert.match(html, /id="driveTag"/);
+  assert.match(html, /value="Work" selected/);
+});
+
 test('Drive renders supported workspace records without copying their IDs', () => {
   const items = [
     { id: 'doc-1', workspaceId: 'ws-a', type: 'document', name: 'Brief', content: '<p>Project plan</p>' },

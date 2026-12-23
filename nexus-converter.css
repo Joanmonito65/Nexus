@@ -1,0 +1,23 @@
+.converter-page{display:grid;gap:16px;max-width:1100px;margin:0 auto;min-width:0}
+.converter-page h1,.converter-page h2,.converter-page p{margin:0}
+.converter-page header,.converter-panel{display:grid;gap:10px;min-width:0}
+.converter-page header p,.converter-panel p{color:var(--ink-2);line-height:1.5}
+.converter-drop,.converter-drop.dragging{border:1px dashed var(--line);border-radius:14px;padding:22px;display:grid;justify-items:center;gap:8px;text-align:center;background:var(--surface-2)}
+.converter-drop.dragging{border-color:var(--accent);background:var(--accent-soft)}
+.converter-drop span,.converter-file-head small,.converter-result small{color:var(--ink-3);font-size:.78rem}
+.converter-file,.converter-result{border:1px solid var(--line);border-radius:11px;padding:12px;margin-top:9px;min-width:0;background:var(--surface-2)}
+.converter-file-head,.converter-result,.converter-actions{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap}
+.converter-file-head>div,.converter-result>div{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+.converter-file-head>.converter-actions{display:flex;gap:6px}
+.converter-targets{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.converter-targets label{display:inline-flex;align-items:center;gap:6px;padding:6px 9px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font-size:.76rem;color:var(--ink-2);cursor:pointer}
+.converter-targets label:has(input:checked){border-color:var(--accent);background:var(--accent-soft);color:var(--ink)}
+.converter-targets input,.converter-settings input[type=checkbox]{accent-color:var(--accent);margin:0}
+.converter-settings{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.converter-settings summary{cursor:pointer;font-weight:650;color:var(--ink-2)}
+.converter-settings>div{display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin-top:10px}
+.converter-settings label{display:grid;gap:5px;color:var(--ink-2);font-size:.8rem}
+.converter-settings input[type=number]{width:110px;padding:7px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);color:var(--ink)}
+.converter-actions{justify-content:flex-start}
+#converterStatus.is-error{color:var(--danger,#d44)}
+@media(max-width:600px){.converter-drop,.converter-drop.dragging{padding:15px}.converter-targets label{min-height:34px}.converter-page .button{max-width:100%;white-space:normal}}

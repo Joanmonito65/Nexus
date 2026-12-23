@@ -605,7 +605,8 @@
     for(let i=A.length-1;i>=0;i--)for(let j=B.length-1;j>=0;j--)dp[i][j]=A[i]===B[j]?dp[i+1][j+1]+1:Math.max(dp[i+1][j],dp[i][j+1]);
     const left=[],right=[];let i=0,j=0;
     while(i<A.length||j<B.length){if(i<A.length&&j<B.length&&A[i]===B[j]){left.push({kind:'same',text:A[i]});right.push({kind:'same',text:B[j]});i++;j++;}else if(j<B.length&&(i===A.length||dp[i][j+1]>=dp[i+1][j]))right.push({kind:'added',text:B[j++]});else left.push({kind:'removed',text:A[i++]});}
-    return {limited:false,left,right,identical:String(a)===String(b),added:right.filter(x=>x.kind==='added').length,removed:left.filter(x=>x.kind==='removed').length,mode};
+    const identical=String(a)===String(b),lineEndingsOnly=!identical&&mode==='line'&&String(a).replace(/\r\n|\r/g,'\n')===String(b).replace(/\r\n|\r/g,'\n');
+    return {limited:false,left,right,identical,lineEndingsOnly,added:right.filter(x=>x.kind==='added').length,removed:left.filter(x=>x.kind==='removed').length,mode};
   };
   const compareLines = (a,b) => compareText(a,b,'line');
   const inspectURL = value => {
