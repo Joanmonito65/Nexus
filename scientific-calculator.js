@@ -1245,15 +1245,24 @@
     }
     else if (action === 'percent') applyPercent();
     else if (action === 'random') insertRandom();
-    else if (action === 'clear-history') { calculationHistory = [];historySelection.clear();historySelectMode=false;render();scheduleSave(); }
+    else if (action === 'clear-history') { void deleteHistoryWithConfirmation(false); }
     else if (action === 'select-history') {historySelectMode=!historySelectMode;if(!historySelectMode)historySelection.clear();render();}
     else if (action === 'select-all-history') {matchingHistory().forEach(function(entry){historySelection.add(entry.item.id);});render();}
     else if (action === 'more-history') {historyVisibleCount+=100;renderHistory();}
-    else if (action === 'delete-selected-history') {calculationHistory=calculationHistory.filter(function(item){return !historySelection.has(item.id);});historySelection.clear();render();scheduleSave();}
+    else if (action === 'delete-selected-history') { void deleteHistoryWithConfirmation(true); }
     else if (action === 'swap-units') swapUnits();
     else if (action === 'refresh-currency') void refreshCurrencyRate(true);
     else if (action === 'appearance'&&bridge&&typeof bridge.openAppearance==='function') bridge.openAppearance();
     else if (action === 'reset-settings') {settings={language:'en',precision:12,scientificThreshold:12,grouping:true,europeanSeparator:false,leadingZero:true,fractionMode:false,improperFractions:false,numberWords:false,pemdas:true,autoMemory:true,appendAfterAnswer:true,trimAnswerBackspace:true,repeatEquals:false,autoCloseParentheses:true,iteratedFactorials:false,notesEnabled:true,practiceMode:false,livePreview:true,historyLimit:1000};currentError='';render();scheduleSave();}
+  }
+
+  async function deleteHistoryWithConfirmation(selectedOnly) {
+    var ids = new Set(historySelection);
+    if (!calculationHistory.length || (selectedOnly && !ids.size)) return;
+    var dialogs = typeof window !== 'undefined' && window.NEXUSDialogs;
+    if (!dialogs || !(await dialogs.confirm(selectedOnly ? 'Delete the selected calculations?' : 'Delete all calculation history?', {title:'Confirm deletion',confirmText:'Yes, delete',cancelText:'Cancel',danger:true}))) return;
+    calculationHistory = selectedOnly ? calculationHistory.filter(function(item){return !ids.has(item.id);}) : [];
+    historySelection.clear();historySelectMode=false;render();scheduleSave();
   }
 
   function handleInput(event){

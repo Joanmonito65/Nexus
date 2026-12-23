@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nexus-web-shell-v68';
+const CACHE_NAME = 'nexus-web-shell-v69';
 const APP_SHELL = [
   './',
   './index.html',
@@ -13,6 +13,7 @@ const APP_SHELL = [
   './text-tools.js',
   './nexus-converter.css',
   './nexus-code-workbench.css',
+  './nexus-code-project.js',
   './nexus-code-workbench.js',
   './nexus-source-studio.css',
   './vendor/acorn.js',

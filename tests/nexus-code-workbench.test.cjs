@@ -32,7 +32,7 @@ test('split resizing persists and settings can switch preview layout',()=>{
   fire('pointerdown',{target:divider,pointerId:1,preventDefault(){}});
   fire('pointermove',{pointerId:1,clientX:710,clientY:100});fire('pointerup',{pointerId:1});
   assert.equal(JSON.parse(storage.get('nexus-code-workbench-v1')).share,71);
-  const pref={dataset:{wbPref:'layout'},value:'rows',matches:()=>true};
+  const pref={dataset:{wbPref:'layout'},value:'rows',matches:s=>s==='[data-wb-pref]'};
   fire('change',{target:pref});assert.equal(host.querySelector('[data-wb-panes]').dataset.layout,'rows');editor.destroy();
 });
 

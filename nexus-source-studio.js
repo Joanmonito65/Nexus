@@ -13,23 +13,49 @@
     ['elixir','Elixir','ex',''],['clojure','Clojure','clj',''],['haskell','Haskell','hs',''],['julia','Julia','jl',''],
     ['groovy','Groovy','groovy',''],['vue','Vue','vue','<template>\n  <div>Hello</div>\n</template>\n'],
     ['toml','TOML','toml',''],['ini','INI','ini',''],['scss','SCSS','scss',''],['less','Less','less',''],
+    ['svelte','Svelte','svelte','<script>\n  let name = "NEXUS";\n</script>\n'],['astro','Astro','astro',''],['zig','Zig','zig',''],
+    ['nim','Nim','nim',''],['ocaml','OCaml','ml',''],['fsharp','F#','fs',''],['vb','Visual Basic','vb',''],
+    ['objc','Objective-C','m',''],['objcpp','Objective-C++','mm',''],['asm','Assembly','asm',''],['gdscript','GDScript','gd',''],
+    ['graphql','GraphQL','graphql',''],['dockerfile','Dockerfile','dockerfile',''],['makefile','Makefile','mk',''],
     ['srt','SubRip subtitles','srt','1\n00:00:00,000 --> 00:00:02,000\nNew subtitle\n'],['vtt','WebVTT subtitles','vtt','WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nNew subtitle\n']
   ];
-  const aliases={htm:'html',mjs:'javascript',cjs:'javascript',pyw:'python',h:'c',hpp:'cpp',cc:'cpp',cxx:'cpp',kts:'kotlin',yml:'yaml',bash:'shell',zsh:'shell',psm1:'powershell',markdown:'markdown',sass:'scss',svg:'xml',exs:'elixir',pm:'perl',cljc:'clojure',hh:'cpp'};
+  const aliases={htm:'html',mjs:'javascript',cjs:'javascript',pyw:'python',h:'c',hpp:'cpp',cc:'cpp',cxx:'cpp',kts:'kotlin',yml:'yaml',bash:'shell',zsh:'shell',psm1:'powershell',markdown:'markdown',sass:'scss',svg:'xml',exs:'elixir',pm:'perl',cljc:'clojure',hh:'cpp',gql:'graphql',s:'asm',fsx:'fsharp',vbs:'vb',hxx:'cpp',jsx:'jsx'};
   const byId=new Map(languages.map(x=>[x[0],x])),byExt=new Map(languages.map(x=>[x[2],x[0]]));
   const extension=name=>String(name||'').toLowerCase().match(/\.([a-z0-9]+)$/)?.[1]||'';
-  const languageFor=name=>byExt.get(extension(name))||aliases[extension(name)]||null;
+  const languageFor=name=>{const base=String(name||'').split(/[\\/]/).at(-1).toLowerCase();return base==='dockerfile'?'dockerfile':base==='makefile'?'makefile':byExt.get(extension(name))||aliases[extension(name)]||null;};
   const isSubtitle=name=>['srt','vtt'].includes(languageFor(name));
   const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const keyword=new Set(('as async await break case catch class const continue def default del do else enum except export extends false finally fn for from func function if import in interface let new nil null package pass private public raise return self static struct super switch this throw true try type var void while with yield int float double char bool string string fn impl use pub mut match move lambda None True False SELECT FROM WHERE JOIN INSERT UPDATE DELETE CREATE TABLE AND OR NOT AS').split(/\s+/));
   const hashComment=new Set(['python','ruby','shell','powershell','yaml','perl','r','julia','elixir','toml','ini']);
   const markup=new Set(['html','xml','jsx','tsx']);
+  const jsTokens=(text)=>{
+    if(!acorn)return null;
+    const tokens=[];let previous='';
+    try{
+      const stream=acorn.tokenizer(text,{ecmaVersion:'latest',sourceType:'module'});
+      for(;;){
+        const t=stream.getToken(),label=t.type.label;if(label==='eof')break;
+        let kind=t.type.keyword?'keyword':label==='num'||label==='bigint'?'number':['string','template','regexp'].includes(label)?'string':label==='name'?(previous==='.'?'property':'identifier'):'punctuation';
+        tokens.push({start:t.start,end:t.end,kind});previous=label;
+      }
+      return tokens;
+    }catch{return null;}
+  };
+  const tagTokens=(tag,offset)=>{
+    const out=[],re=/(<\/?)([A-Za-z][\w:.-]*)|([A-Za-z_:][\w:.-]*)(?=\s*=)|("[^"]*"|'[^']*')|([<>/=])/g;let m;
+    while((m=re.exec(tag))){
+      if(m[1]){out.push({start:offset+m.index,end:offset+m.index+m[1].length,kind:'punctuation'});out.push({start:offset+m.index+m[1].length,end:offset+re.lastIndex,kind:'tag'});}
+      else out.push({start:offset+m.index,end:offset+re.lastIndex,kind:m[3]?'attribute':m[4]?'string':'punctuation'});
+    }
+    return out;
+  };
   const scan=(source,language)=>{
+
     const text=String(source),tokens=[],errors=[],stack=[];let i=0;
     const issue=(at,message)=>{if(errors.length<30)errors.push({at,message});};
     if(text.length>250000)return {tokens:[],errors:[],limited:true};
     if(['text','markdown','srt','vtt'].includes(language))return {tokens,errors,limited:false};
-    if(language==='html'||language==='xml'||language==='vue'){
+    if(['html','xml','vue','svelte','astro'].includes(language)){
       while(i<text.length){
         const start=text.indexOf('<',i);if(start<0)break;
         if(text.slice(start,start+4)==='<!--'){
@@ -40,13 +66,21 @@
         let quote='',end=start+1;
         for(;end<text.length;end++){const c=text[end];if(quote){if(c===quote)quote='';}else if(c==='"'||c==="'")quote=c;else if(c==='>')break;}
         if(end===text.length){issue(start,'Unclosed markup tag.');break;}
-        i=end+1;tokens.push({start,end:i,kind:'tag'});
+        const tag=text.slice(start,end+1);tokens.push(...tagTokens(tag,start));i=end+1;
+        const embedded=tag.match(/^<(script|style)\b/i);
+        if(embedded&&language!=='xml'){
+          const close=new RegExp('</'+embedded[1]+'\\s*>','ig');close.lastIndex=i;const match=close.exec(text);
+          if(!match){issue(start,'Unclosed '+embedded[1]+' element.');break;}
+          const type=embedded[1].toLowerCase()==='style'?'css':/\btype\s*=\s*["']application\/(?:ld\+)?json["']/i.test(tag)?'json':/\btype\s*=\s*["'](?!module["']|(?:text|application)\/javascript["'])/i.test(tag)?null:'javascript';
+          if(type){const inner=scan(text.slice(i,match.index),type);for(const t of inner.tokens)tokens.push({...t,start:t.start+i,end:t.end+i});for(const e of inner.errors)issue(e.at+i,e.message);}
+          i=match.index;
+        }
       }
       return {tokens,errors,limited:false};
     }
     while(i<text.length){
       const start=i,c=text[i],next=text[i+1];let kind='';
-      if((c==='/'&&next==='/'&&!hashComment.has(language)&&!markup.has(language))||(c==='#'&&hashComment.has(language))||(c==='-'&&next==='-'&&language==='sql')){
+      if((c==='/'&&next==='/'&&!['css','scss','less'].includes(language)&&!hashComment.has(language)&&!markup.has(language))||(c==='#'&&hashComment.has(language))||(c==='-'&&next==='-'&&language==='sql')){
         i=text.indexOf('\n',i);if(i<0)i=text.length;kind='comment';
       }else if(c==='/'&&next==='*'&&!hashComment.has(language)){
         const end=text.indexOf('*/',i+2);i=end<0?text.length:end+2;kind='comment';if(end<0)issue(start,'Unclosed block comment.');
@@ -78,6 +112,10 @@
       while((match=pattern.exec(masked.join(''))))issue(match.index,'Expected a variable name before =.');
     }
     for(const open of stack.reverse())issue(open.at,'Unclosed '+open.c+'.');
+    if(['css','scss','less'].includes(language)){
+      const re=/(\/\*[\s\S]*?\*\/)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|(#[\da-fA-F]{3,8}\b)|([A-Za-z_-][\w-]*)(\s*:)?|(\d+(?:\.\d+)?(?:%|[A-Za-z]+)?)|([{}:;(),>+~])/g;let m;tokens.length=0;
+      while((m=re.exec(text)))tokens.push({start:m.index,end:re.lastIndex,kind:m[1]?'comment':m[2]?'string':m[3]||m[6]?'number':m[4]?(m[5]?'property':'identifier'):'punctuation'});
+    }
     if(language==='json'){
       try{JSON.parse(text);}catch(error){
         const pos=Number(error.message.match(/position\s+(\d+)/i)?.[1]??text.length);
@@ -86,6 +124,7 @@
     }
     let checked=false;
     if(language==='javascript'&&acorn){
+      const parsedTokens=jsTokens(text);if(parsedTokens){tokens.length=0;for(const token of parsedTokens)tokens.push(token);}
       checked=true;errors.length=0;
       const options={ecmaVersion:'latest',sourceType:'module',allowReturnOutsideFunction:true};
       try{acorn.parse(text,options);}catch(moduleError){

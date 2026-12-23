@@ -2,11 +2,11 @@
 (function(root){
   'use strict';
   const core=root.NEXUSSourceStudio;
-  const mount=(host,{name,content,getName,onSave})=>{
+  const mount=(host,{name,content,getName,onSave,project})=>{
     const language=core.languageFor(name),subtitle=core.isSubtitle(name),format=language;
-    if(!subtitle&&root.NEXUSCodeWorkbench)return root.NEXUSCodeWorkbench.mount(host,{name,content,getName,onSave});
+    if(!subtitle&&root.NEXUSCodeWorkbench)return root.NEXUSCodeWorkbench.mount(host,{name,content,getName,onSave,project});
     const original=String(content||''),normalized=core.normalize(original),eol=original.includes('\r\n')?'\r\n':original.includes('\r')?'\r':'\n';
-    let cueLimit=200,selected=new Set(),history=[],historyIndex=0,lastCueInput=null,playhead=0,playing=false,frame=0,lastFrame=0,lastPaint=0,playerEnd=0;
+    let cueLimit=200,selected=new Set(),history=[],historyIndex=0,lastCueInput=null,playhead=0,playing=false,frame=0,lastFrame=0,lastPaint=0,playerEnd=0,compact=true,moreOpen=false,selectMode=false,expanded=new Set();
     let text=normalized,doc=null,mode=subtitle?'cues':'code',timer=0,previewTimer=0,checkTimer=0,revision=0,saved=0,queue=Promise.resolve(),destroyed=false,diagnostics=[];
     const stamp=d=>{let i=0;for(const c of d.entries)if(c.kind==='cue')c._origin=i++;return d;};
     if(subtitle){try{doc=stamp(core.parseCues(text,format));}catch{mode='raw';}}
@@ -25,7 +25,11 @@
         if(cue.kind!=='cue')return;
         number++;if(query&&!cue.text.toLowerCase().includes(query))return;
         matched++;if(matched>cueLimit)return;
-        rows.push(`<article class="source-cue" data-cue-index="${index}"><header><label class="source-cue-select"><input type="checkbox" data-cue-select="${index}" ${selected.has(index)?'checked':''} aria-label="Select cue ${number}"><strong>Cue ${number}</strong><div class="source-actions"><button type="button" class="button button-small" data-cue-duplicate="${index}">Duplicate</button><button type="button" class="button button-small" data-cue-delete="${index}">Delete</button></div></header><div class="source-cue-times"><label>Start<input class="input-control" data-cue-start value="${core.formatTime(cue.start,format)}"></label><label>End<input class="input-control" data-cue-end value="${core.formatTime(cue.end,format)}"></label></div><label>Subtitle text<textarea class="textarea-control" data-cue-text rows="2">${esc(cue.text)}</textarea></label><small class="source-cue-error" data-cue-error></small></article>`);
+        const selection=selectMode?'<input type="checkbox" data-cue-select="'+index+'" '+(selected.has(index)?'checked':'')+' aria-label="Select cue '+number+'">':'';
+        if(compact&&!expanded.has(index)){
+          rows.push(`<div class="source-transcript-row ${selected.has(index)?'is-selected':''}">${selection}<button type="button" data-cue-expand="${index}" class="source-transcript-open"><span class="source-transcript-time">${core.formatTime(cue.start,format)}</span><span>${esc(cue.text)||'Empty subtitle'}</span></button></div>`);return;
+        }
+        rows.push(`<article class="source-cue" data-cue-index="${index}"><header><div class="source-cue-select">${selection}<strong>Cue ${number}</strong></div><div class="source-actions">${compact?'<button type="button" class="button button-small" data-cue-collapse="'+index+'">Collapse</button>':''}<button type="button" class="button button-small" data-cue-duplicate="${index}">Duplicate</button><button type="button" class="button button-small" data-cue-delete="${index}">Delete</button></div></header><div class="source-cue-times"><label>Start<input class="input-control" data-cue-start value="${core.formatTime(cue.start,format)}"></label><label>End<input class="input-control" data-cue-end value="${core.formatTime(cue.end,format)}"></label></div><label>Subtitle text<textarea class="textarea-control" data-cue-text rows="2">${esc(cue.text)}</textarea></label><small class="source-cue-error" data-cue-error></small></article>`);
       });
       if(matched>cueLimit)rows.push('<button type="button" class="button" data-source-action="more-cues">Show more cues ('+(matched-cueLimit)+' remaining)</button>');
       return rows.join('')||'<p class="footer-note">'+(query?'No matching cues.':'No cues yet. Add a cue to begin.')+'</p>';
@@ -33,8 +37,13 @@
     const render=()=>{
       host.innerHTML=`<div class="source-studio"><div class="source-bar"><span class="type-pill">${esc(core.languages.find(x=>x[0]===language)?.[1]||'Text')}</span><span data-source-status role="status">Saved</span><span class="toolbar-spacer"></span>${subtitle?'<button class="button button-small" data-source-mode="cues">Cue editor</button><button class="button button-small" data-source-mode="raw">Raw file</button><button class="button button-small" data-source-action="undo">Undo</button><button class="button button-small" data-source-action="redo">Redo</button><button class="button button-small" data-source-action="import">Import cues</button><input type="file" data-cue-import accept=".srt,.vtt" hidden>':'<button class="button button-small" data-source-mode="code">Source</button>'}${language==='html'?'<button class="button button-small" data-source-mode="preview">HTML preview</button>':''}${language==='json'?'<button class="button button-small" data-source-action="format-json">Format JSON</button>':''}<button class="button button-small" data-source-action="download">Download</button><button class="button button-primary button-small" data-source-action="save">Save</button></div>
       <div class="source-pane" ${mode==='code'||mode==='raw'?'':'hidden'}>${codePane()}<div class="source-diagnostics"><strong>Diagnostics</strong><span data-source-count></span><div data-source-errors></div></div></div>
-      ${subtitle?`<div class="source-cues-pane" ${mode==='cues'?'':'hidden'}><div class="source-cue-tools"><input class="input-control" data-cue-search placeholder="Find subtitle text" aria-label="Find subtitle text"><button class="button button-small" data-source-action="add-cue">Add cue</button><label>Shift (seconds)<input class="input-control" data-cue-shift type="number" step="0.001" value="0"></label><button class="button button-small" data-source-action="shift">Apply shift</button><select class="select-control" data-shift-scope aria-label="Shift scope"><option value="all">All cues</option><option value="selected">Selected cues</option></select><button class="button button-small" data-source-action="reset-times">Reset timing</button></div><section class="source-player"><div class="source-player-head"><strong>Subtitle preview</strong><button class="button button-small" data-source-action="play">Play</button><span data-player-time></span></div><div class="source-player-screen"><span data-player-caption>No active subtitle</span></div><input type="range" data-player-seek min="0" max="1" step="1" value="0" aria-label="Preview position"></section><div class="source-selection-tools"><button class="button button-small" data-source-action="select-visible">Select visible</button><button class="button button-small" data-source-action="select-all">Select all</button><button class="button button-small" data-source-action="clear-selection">Clear selection</button><span data-selection-count role="status"></span><button class="button button-small" data-source-action="delete-selected">Delete selected</button><button class="button button-small" data-source-action="duplicate-selected">Duplicate selected</button><button class="button button-small" data-source-action="merge-selected">Merge selected</button><button class="button button-small" data-source-action="sort-time">Sort by time</button></div>
-      <div class="source-selection-tools"><span>Text formatting</span><button class="button button-small" data-source-action="bold"><b>B</b></button><button class="button button-small" data-source-action="italic"><i>I</i></button><button class="button button-small" data-source-action="underline"><u>U</u></button><button class="button button-small" data-source-action="line-break">Line break</button><button class="button button-small" data-source-action="split-cue">Split at cursor</button></div>
+      ${subtitle?`<div class="source-cues-pane" ${mode==='cues'?'':'hidden'}>
+      <div class="source-cue-tools"><input class="input-control" data-cue-search placeholder="Find subtitle text" aria-label="Find subtitle text"><button class="button button-primary button-small" data-source-action="add-cue">New subtitle</button><button class="button button-small" data-source-action="select-mode">Select</button><button class="button button-small" data-source-action="more" aria-expanded="${moreOpen}">${moreOpen?'Show less':'More'}</button></div>
+      <div class="source-selection-tools" data-sub-selection ${selectMode?'':'hidden'}><button class="button button-small" data-source-action="select-visible">Select visible</button><button class="button button-small" data-source-action="select-all">Select all</button><button class="button button-small" data-source-action="clear-selection">Clear</button><span data-selection-count role="status"></span><button class="button button-small" data-source-action="delete-selected">Delete selected</button><button class="button button-small" data-source-action="duplicate-selected">Duplicate</button><button class="button button-small" data-source-action="merge-selected">Merge</button></div>
+      <div data-sub-advanced ${moreOpen?'':'hidden'}>
+      <div class="source-cue-tools"><button class="button button-small" data-source-action="toggle-compact">${compact?'Full details':'Transcript view'}</button><button class="button button-small" data-source-action="sort-time">Sort by time</button><label>Shift seconds<input class="input-control" data-cue-shift type="number" step="0.001" value="0"></label><select class="select-control" data-shift-scope aria-label="Shift scope"><option value="all">All cues</option><option value="selected">Selected cues</option></select><button class="button button-small" data-source-action="shift">Apply shift</button><button class="button button-small" data-source-action="reset-times">Reset timing</button></div>
+      <section class="source-player"><div class="source-player-head"><strong>Subtitle preview</strong><button class="button button-small" data-source-action="play">Play</button><span data-player-time></span></div><div class="source-player-screen"><span data-player-caption>No active subtitle</span></div><input type="range" data-player-seek min="0" max="1" step="1" value="0" aria-label="Preview position"></section>
+      <div class="source-selection-tools"><span>Text formatting</span><button class="button button-small" data-source-action="bold"><b>B</b></button><button class="button button-small" data-source-action="italic"><i>I</i></button><button class="button button-small" data-source-action="underline"><u>U</u></button><button class="button button-small" data-source-action="line-break">Line break</button><button class="button button-small" data-source-action="split-cue">Split</button></div></div>
       <div data-cue-list></div></div>`:''}
       ${language==='html'?`<div class="source-preview" ${mode==='preview'?'':'hidden'}><iframe title="HTML preview" sandbox="" data-source-preview></iframe></div>`:''}
       </div>`;
@@ -123,7 +132,7 @@
       if(t.matches('[data-cue-search]')){if(!validCues()){status('Correct invalid cue times before filtering.',true);return;}cueLimit=200;refreshCues();return;}
       if(t.matches('[data-cue-start],[data-cue-end],[data-cue-text]'))updateCue(t);
     };
-    const onClick=event=>{
+    const onClick=async event=>{
       const b=event.target.closest('button');if(!b)return;
       if(b.dataset.sourceMode){
         const next=b.dataset.sourceMode;if(next===mode)return;
@@ -132,6 +141,26 @@
         if(next!=='cues')stopPlayer();mode=next;render();return;
       }
       if(b.dataset.diagnostic!==undefined){const e=diagnostics[Number(b.dataset.diagnostic)],input=$('[data-source-input]');if(e&&input){input.focus();input.setSelectionRange(e.at,e.at);}return;}
+      if(b.dataset.cueDelete!==undefined||b.dataset.sourceAction==='delete-selected'){
+        if(!validCues())return;const count=b.dataset.cueDelete!==undefined?1:selected.size;if(!count)return;
+        if(!await root.NEXUSDialogs.confirm('Delete '+count+' subtitle'+(count===1?'':'s')+'?',{title:'Confirm deletion',confirmText:'Yes, delete',cancelText:'Cancel',danger:true}))return;
+      }
+      if(b.dataset.cueExpand!==undefined||b.dataset.cueCollapse!==undefined){
+        if(!validCues())return;const i=Number(b.dataset.cueExpand??b.dataset.cueCollapse);
+        b.dataset.cueExpand!==undefined?expanded.add(i):expanded.delete(i);refreshCues();return;
+      }
+      if(b.dataset.sourceAction==='more'){
+        moreOpen=!moreOpen;if(!moreOpen)stopPlayer();
+        const panel=$('[data-sub-advanced]');if(panel)panel.hidden=!moreOpen;
+        b.textContent=moreOpen?'Show less':'More';b.setAttribute('aria-expanded',String(moreOpen));return;
+      }
+      if(b.dataset.sourceAction==='select-mode'){
+        if(!validCues())return;selectMode=!selectMode;if(!selectMode)selected.clear();
+        const panel=$('[data-sub-selection]');if(panel)panel.hidden=!selectMode;b.textContent=selectMode?'Done selecting':'Select';refreshCues();return;
+      }
+      if(b.dataset.sourceAction==='toggle-compact'){
+        if(!validCues())return;compact=!compact;b.textContent=compact?'Full details':'Transcript view';refreshCues();return;
+      }
       if(b.dataset.sourceAction==='play'){
         if(playing){stopPlayer();return;}if(!duration())return;if(playhead>=duration())playhead=0;playing=true;lastFrame=0;lastPaint=0;playerEnd=duration();updatePlayer();frame=requestAnimationFrame(tick);return;
       }
@@ -189,6 +218,7 @@
         const url=URL.createObjectURL(new Blob([currentText()],{type:'text/plain;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download=getName();a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);return;
       }else return;
       text=core.buildCues(doc);const input=$('[data-source-input]');if(input)input.value=text;refreshCues();changed();
+      if(b.dataset.sourceAction==='add-cue')$('[data-cue-index="'+(doc.entries.length-1)+'"] [data-cue-text]')?.focus?.();
     };
     const onChange=async event=>{
       const input=event.target;if(!input.matches('[data-cue-import]'))return;

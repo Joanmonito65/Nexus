@@ -2,18 +2,18 @@
 (function(root){
   'use strict';
   const core=root.NEXUSSourceStudio;
-  const defaults={font:'system',size:14,spacing:1.6,tab:2,tabs:false,guides:false,ruler:0,wrap:false,lines:true,overview:false,colors:true,diagnostics:true,autocomplete:true,activeLine:true,indent:true,pairs:true,live:true,delay:200,layout:'auto',theme:'nexus',accent:'',share:55,views:{}};
+  const defaults={font:'system',size:14,spacing:1.6,tab:2,tabs:false,guides:false,ruler:0,wrap:false,lines:true,overview:false,colors:true,diagnostics:true,autocomplete:true,activeLine:true,indent:true,pairs:true,live:true,runScripts:false,delay:200,layout:'auto',theme:'nexus',accent:'',share:55,views:{}};
   const fonts={system:'ui-monospace, SFMono-Regular, Consolas, monospace',consolas:'Consolas, monospace',menlo:'Menlo, Monaco, monospace',courier:'"Courier New", monospace',mono:'monospace'};
   const key='nexus-code-workbench-v1';
   const read=()=>{try{const p=JSON.parse(localStorage.getItem(key)||'{}');return {...defaults,...p,views:{...p.views}};}catch{return {...defaults,views:{}};}};
   const write=p=>{try{localStorage.setItem(key,JSON.stringify(p));return true;}catch{return false;}};
   const esc=core.escape;
-  const mount=(host,{name,content,getName,onSave})=>{
+  const mount=(host,{name,content,getName,onSave,project})=>{
     const language=core.languageFor(name),previewable=['html','markdown','json','xml','text'].includes(language);
     const original=String(content||''),normal=core.normalize(original),eol=original.includes('\r\n')?'\r\n':original.includes('\r')?'\r':'\n';
     let text=normal,p=read(),view=previewable?(p.views[language]||(language==='html'?'split':'code')):'code';
     if(!['code','split','preview'].includes(view))view='code';
-    let suggestions=[],suggestIndex=0,suggestStart=0;
+    let suggestions=[],suggestIndex=0,suggestStart=0,filesOpen=false,selectFiles=false,fileRoot=project?.rootId||null,chosenFiles=new Set(),openFolders=new Set(),previewVersion=0,destroyed=false;
     let rev=0,saved=0,queue=Promise.resolve(),saveTimer=0,previewTimer=0,checkTimer=0,settingsOpen=false,findOpen=false,errors=[],drag=null;
     const $=s=>host.querySelector(s),all=s=>[...host.querySelectorAll(s)];
     const button=(id,label)=>'<button type="button" class="button button-small" data-wb-action="'+id+'">'+label+'</button>';
@@ -21,17 +21,18 @@
     const range=(id,label,min,max,step)=>'<label class="wb-setting"><span>'+label+'</span><input type="range" data-wb-pref="'+id+'" min="'+min+'" max="'+max+'" step="'+step+'"><output data-wb-value="'+id+'"></output></label>';
     const select=(id,label,values)=>'<label class="wb-setting"><span>'+label+'</span><select class="select-control" data-wb-pref="'+id+'">'+Object.entries(values).map(([v,l])=>'<option value="'+esc(v)+'">'+esc(l)+'</option>').join('')+'</select></label>';
     const status=(s,error=false)=>{const n=$('[data-wb-status]');if(n){n.textContent=s;n.classList.toggle('is-error',error);}};
-    const settings=()=>'<section class="wb-settings" data-wb-settings hidden><header><strong>Editor preferences</strong>'+button('reset','Restore defaults')+button('settings','Close')+'</header><div class="wb-settings-grid">'+
+    const settings=()=>'<dialog class="wb-settings" data-wb-settings aria-label="Editor preferences"><header><strong>Editor preferences</strong>'+button('reset','Restore defaults')+button('settings','Close')+'</header><div class="wb-settings-grid">'+
       select('font','Font',{system:'System monospace',consolas:'Consolas',menlo:'Menlo / Monaco',courier:'Courier New',mono:'Browser monospace'})+
       range('size','Font size',10,26,1)+range('spacing','Line height',1.2,2.4,.1)+select('tab','Indent width',{2:'2 spaces',4:'4 spaces',8:'8 spaces'})+
       select('ruler','Column ruler',{0:'Off',80:'80 columns',100:'100 columns',120:'120 columns'})+check('tabs','Indent with tabs')+check('guides','Indent guides')+select('theme','Editor colors',{nexus:'NEXUS',dim:'Dim',light:'Light',contrast:'High contrast'})+
       '<label class="wb-setting"><span>Accent hex</span><input class="input-control" data-wb-pref="accent" maxlength="7" placeholder="#8294ff"></label>'+
       check('wrap','Word wrap')+check('lines','Line numbers')+check('overview','Code overview')+check('colors','Syntax colors')+check('diagnostics','Diagnostics')+check('autocomplete','Code suggestions')+check('activeLine','Highlight current line')+
-      check('indent','Auto-indent')+check('pairs','Auto-close brackets')+check('live','Live preview')+range('delay','Preview delay (ms)',100,1200,100)+
-      select('layout','Split direction',{auto:'Automatic',columns:'Side by side',rows:'Stacked'})+'</div><small>Drag the divider to resize. Preferences are stored in this browser. Ctrl+Space opens suggestions. Ctrl+F searches the source.</small></section>';
+      check('indent','Auto-indent')+check('pairs','Auto-close brackets')+check('live','Live preview')+check('runScripts','Run local scripts in preview')+range('delay','Preview delay (ms)',100,1200,100)+
+      select('layout','Split direction',{auto:'Automatic',columns:'Side by side',rows:'Stacked'})+'</div><small>Drag the divider to resize. Preferences are stored in this browser. Ctrl+Space opens suggestions. Ctrl+F searches the source.</small></dialog>';
     host.innerHTML='<div class="wb"><div class="wb-bar"><strong>'+esc(core.languages.find(x=>x[0]===language)?.[1]||'Source')+'</strong><span data-wb-status role="status">Saved</span><span class="toolbar-spacer"></span>'+
       (previewable?'<div class="wb-views" role="group" aria-label="View">'+button('code','Code')+button('split','Split')+button('preview','Preview')+'</div>':'')+
-      button('find','Find / replace')+(language==='json'?button('format','Format JSON'):'')+button('focus','Focus')+button('settings','Settings')+button('download','Download')+button('save','Save')+'</div>'+settings()+
+      (project?button('files','Files'):'')+button('find','Find / replace')+(language==='json'?button('format','Format JSON'):'')+button('focus','Focus')+button('settings','Settings')+button('download','Download')+button('save','Save')+'</div>'+settings()+
+      '<section class="wb-files" data-wb-files hidden></section>'+
       '<div class="wb-find" data-wb-find hidden><label>Find <input class="input-control" data-wb-query></label><label>Replace <input class="input-control" data-wb-replace></label><label><input type="checkbox" data-wb-case> Match case</label>'+button('next','Next')+button('replace','Replace')+button('replace-all','Replace all')+button('find','Close')+'<span data-wb-find-status role="status"></span></div>'+
       '<div class="wb-panes" data-wb-panes><section class="wb-code"><div class="wb-label">Source</div><div class="wb-editor"><div class="wb-gutter" data-wb-gutter aria-hidden="true"></div><div class="wb-stack"><pre data-wb-highlight aria-hidden="true"></pre><textarea data-wb-input aria-autocomplete="list" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Source code" maxlength="2000000"></textarea><div class="wb-suggestions" data-wb-suggestions role="listbox" aria-label="Code suggestions" hidden></div></div><canvas class="wb-map" data-wb-map title="Code overview"></canvas></div></section>'+
       '<div class="wb-divider" data-wb-divider role="separator" tabindex="0" aria-label="Resize panes" aria-valuemin="20" aria-valuemax="80"></div>'+
@@ -46,7 +47,7 @@
       if(/^#[\da-f]{6}$/i.test(p.accent))wb.style.setProperty('--wb-accent',p.accent);else wb.style.removeProperty('--wb-accent');
       wb.classList.toggle('wb-guides',!!p.guides);wb.classList.toggle('wb-ruler',Number(p.ruler)>0);wb.style.setProperty('--wb-ruler',String(p.ruler)+'ch');wb.classList.toggle('wb-active-line',!!p.activeLine);wb.classList.toggle('wb-wrap',!!p.wrap);wb.classList.toggle('wb-no-lines',!p.lines);wb.classList.toggle('wb-map-on',!!p.overview);
       panes.dataset.view=view;panes.dataset.layout=p.layout==='auto'?(host.clientWidth<720?'rows':'columns'):p.layout;
-      input.wrap=p.wrap?'soft':'off';$('[data-wb-settings]').hidden=!settingsOpen;$('[data-wb-find]').hidden=!findOpen;
+      input.wrap=p.wrap?'soft':'off';$('[data-wb-find]').hidden=!findOpen;
       for(const el of all('[data-wb-pref]')){const v=p[el.dataset.wbPref];if(el.type==='checkbox')el.checked=!!v;else el.value=String(v??'');}
       for(const el of all('[data-wb-value]'))el.textContent=String(p[el.dataset.wbValue]);
       for(const b of all('[data-wb-action]'))if(['code','split','preview'].includes(b.dataset.wbAction)){b.classList.toggle('active',b.dataset.wbAction===view);b.setAttribute('aria-pressed',String(b.dataset.wbAction===view));}
@@ -80,10 +81,16 @@
       panel.innerHTML=p.diagnostics?errors.map((e,i)=>{const pos=core.position(text,e.at);return '<button class="button button-small" data-wb-error="'+i+'">Ln '+pos.line+', Col '+pos.column+' · '+esc(e.message)+'</button>';}).join(''):'';
       scroll();position();
     };
-    const preview=()=>{
+    const preview=async()=>{
       if(!previewable||view==='code')return;
       const frame=$('[data-wb-frame]'),csp='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data: blob:; font-src data:">';
-      if(language==='html'){const doctype=text.match(/^\s*<!doctype[^>]*>/i);frame.srcdoc=doctype?doctype[0]+csp+text.slice(doctype[0].length):csp+text;return;}
+      if(language==='html'){
+        const version=++previewVersion;let html=text;
+        if(project&&root.NEXUSCodeProject){try{html=await root.NEXUSCodeProject.buildPreview(text,project.path,project.entries,project.read,{scripts:p.runScripts});}catch{html=text;}}
+        if(destroyed||version!==previewVersion)return;
+        frame.setAttribute('sandbox',p.runScripts?'allow-scripts':'');
+        const policy=p.runScripts?csp.replace("default-src","script-src 'unsafe-inline' data:; default-src"):csp;
+        const doctype=html.match(/^\s*<!doctype[^>]*>/i);frame.srcdoc=doctype?doctype[0]+policy+html.slice(doctype[0].length):policy+html;return;}
       let body=esc(text);
       if(language==='json'){try{body=esc(JSON.stringify(JSON.parse(text),null,2));}catch{}}
       if(language==='markdown'){
@@ -151,15 +158,42 @@
       input.focus();input.setSelectionRange(at,at+q.length);n.textContent='Match found';
       if(mode==='replace'){replace($('[data-wb-replace]').value,at,at+q.length);n.textContent='Replaced one';}
     };
+    const renderFiles=()=>{
+      const panel=$('[data-wb-files]');if(!panel||!project)return;panel.hidden=!filesOpen;if(!filesOpen)return;
+      const rows=[],seen=new Set(),walk=(parent,depth)=>{
+        for(const entry of project.entries.filter(x=>x.parentId===parent).sort((a,b)=>(a.type===b.type?0:a.type==='folder'?-1:1)||a.name.localeCompare(b.name))){
+          if(seen.has(entry.id))continue;seen.add(entry.id);
+          const folder=entry.type==='folder',open=openFolders.has(entry.id);
+          rows.push('<div class="wb-file-row" style="--depth:'+depth+'">'+(selectFiles?'<input type="checkbox" data-wb-file-check="'+esc(entry.id)+'" '+(chosenFiles.has(entry.id)?'checked':'')+' aria-label="Select '+esc(entry.name)+'">':'')+
+            '<button type="button" data-wb-file="'+esc(entry.id)+'" class="'+(entry.path===project.path?'active':'')+'">'+(folder?(open?'▾ ':'▸ '):'· ')+esc(entry.name)+'</button>'+(folder?'<button type="button" class="button button-small wb-enter-folder" data-wb-root="'+esc(entry.id)+'" title="Browse this folder">Open folder</button>':'')+'</div>');
+          if(folder&&open)walk(entry.id,depth+1);
+        }
+      };walk(fileRoot,0);
+      panel.innerHTML='<header><strong>Project files · '+esc(project.entries.find(x=>x.id===fileRoot)?.path||'/')+'</strong>'+(fileRoot?button('file-up','Up'):'')+button('file-new','New file')+button('folder-new','New folder')+button('file-select',selectFiles?'Done selecting':'Select')+
+        (selectFiles?button('file-delete','Move selected to Trash'):'')+'</header><div class="wb-file-tree">'+(rows.join('')||'<p>No files in this folder.</p>')+'</div>';
+    };
     const onClick=e=>{
       const b=e.target.closest('button');if(!b)return;
+      if(b.dataset.wbRoot!==undefined&&project){fileRoot=b.dataset.wbRoot;chosenFiles.clear();openFolders.clear();renderFiles();return;}
+      if(b.dataset.wbFile!==undefined&&project){
+        const id=b.dataset.wbFile,entry=project.entries.find(x=>x.id===id);if(!entry)return;
+        if(entry.type==='folder'){openFolders.has(id)?openFolders.delete(id):openFolders.add(id);renderFiles();}
+        else if(selectFiles){chosenFiles.has(id)?chosenFiles.delete(id):chosenFiles.add(id);renderFiles();}
+        else if(entry.path!==project.path)void project.open(id);return;
+      }
       if(b.dataset.wbSuggest!==undefined){suggestIndex=Number(b.dataset.wbSuggest);acceptSuggestion();return;}
       if(b.dataset.wbError!==undefined){const d=errors[+b.dataset.wbError];if(d){input.focus();input.setSelectionRange(d.at,d.at);}return;}
       const a=b.dataset.wbAction;if(!a)return;
+      if(a==='files'){filesOpen=!filesOpen;renderFiles();return;}
+      if(a==='file-select'){selectFiles=!selectFiles;if(!selectFiles)chosenFiles.clear();renderFiles();return;}
+      if(a==='file-up'){fileRoot=project?.entries.find(x=>x.id===fileRoot)?.parentId||null;chosenFiles.clear();openFolders.clear();renderFiles();return;}
+      if(a==='file-new'){void project?.newFile(fileRoot);return;}
+      if(a==='folder-new'){void project?.newFolder(fileRoot);return;}
+      if(a==='file-delete'){if(chosenFiles.size)void project?.trash([...chosenFiles]);return;}
       if(['code','split','preview'].includes(a)){view=a;p.views[language]=a;write(p);apply();preview();}
       else if(a==='focus'){const modal=host.closest('.editor-modal');if(modal){modal.classList.toggle('wb-focus');b.textContent=modal.classList.contains('wb-focus')?'Exit focus':'Focus';}}
       else if(a==='format'){try{input.value=JSON.stringify(JSON.parse(text),null,2)+'\n';edit();}catch(e){status('Invalid JSON · '+e.message,true);}}
-      else if(a==='settings'){settingsOpen=!settingsOpen;apply();}
+      else if(a==='settings'){const dialog=$('[data-wb-settings]');if(dialog.open)dialog.close();else{dialog.showModal();settingsOpen=true;}}
       else if(a==='reset'){p={...defaults,views:{}};write(p);apply();refresh();preview();}
       else if(a==='find'){findOpen=!findOpen;if(view==='preview'&&findOpen)view='split';apply();preview();if(findOpen)$('[data-wb-query]').focus();}
       else if(['next','replace','replace-all'].includes(a))find(a);
@@ -174,7 +208,7 @@
       const ok=write(p);apply();refresh();if(p.live)preview();if(!ok)status('Preferences could not be saved',true);
     };
     const onInput=e=>{if(e.target===input)edit();else if(e.target.matches('[data-wb-pref]'))pref(e);};
-    const onChange=e=>{if(e.target.matches('[data-wb-pref]'))pref(e);};
+    const onChange=e=>{if(e.target.matches('[data-wb-file-check]')){const id=e.target.dataset.wbFileCheck;e.target.checked?chosenFiles.add(id):chosenFiles.delete(id);}else if(e.target.matches('[data-wb-pref]'))pref(e);};
     const onKey=e=>{
       const mod=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();
       if(e.target===input&&mod&&e.code==='Space'){e.preventDefault();e.stopPropagation();suggest(true);return;}
@@ -184,6 +218,7 @@
         else if(e.key==='Enter'||e.key==='Tab')acceptSuggestion();
         else{suggestIndex=(suggestIndex+(e.key==='ArrowDown'?1:-1)+suggestions.length)%suggestions.length;showSuggestions();}return;
       }
+      if(e.key==='Escape'&&settingsOpen){e.stopPropagation();return;}
       if(e.key==='Escape'&&host.closest('.editor-modal')?.classList.contains('wb-focus')){e.preventDefault();e.stopPropagation();host.closest('.editor-modal').classList.remove('wb-focus');const b=$('[data-wb-action="focus"]');if(b)b.textContent='Focus';return;}
       if(mod&&k==='s'){e.preventDefault();e.stopPropagation();void flush().catch(()=>{});return;}
       if(mod&&(k==='f'||k==='h')){e.preventDefault();e.stopPropagation();findOpen=true;if(view==='preview')view='split';apply();preview();$('[data-wb-query]').focus();return;}
@@ -215,9 +250,11 @@
     const blur=e=>{if(e.target===input)closeSuggestions();};
     const selection=()=>position(),resize=()=>{apply();gutter();map();};
     const handlers=[['click',onClick],['input',onInput],['change',onChange],['keydown',onKey],['keydown',dividerKey],['keyup',selection],['focusout',blur],['click',selection],['scroll',scroll,true],['pointerdown',down],['pointermove',move],['pointerup',up],['pointercancel',up]];
+    const settingsDialog=$('[data-wb-settings]'),onSettingsClose=()=>{settingsOpen=false;};
+    settingsDialog.addEventListener?.('close',onSettingsClose);
     apply();refresh();preview();for(const [event,fn,capture] of handlers)host.addEventListener(event,fn,!!capture);
     const observer=typeof ResizeObserver!=='undefined'?new ResizeObserver(resize):null;observer?.observe(host);
-    return {flush,changed,destroy(){host.closest('.editor-modal')?.classList.remove('wb-focus');clearTimeout(saveTimer);clearTimeout(previewTimer);clearTimeout(checkTimer);observer?.disconnect();for(const [event,fn,capture] of handlers)host.removeEventListener(event,fn,!!capture);}};
+    return {flush,changed,destroy(){destroyed=true;host.closest('.editor-modal')?.classList.remove('wb-focus');settingsDialog.removeEventListener?.('close',onSettingsClose);if(settingsDialog.open)settingsDialog.close();clearTimeout(saveTimer);clearTimeout(previewTimer);clearTimeout(checkTimer);observer?.disconnect();for(const [event,fn,capture] of handlers)host.removeEventListener(event,fn,!!capture);}};
   };
   root.NEXUSCodeWorkbench={mount};
 })(window);

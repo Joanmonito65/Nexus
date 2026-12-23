@@ -79,7 +79,7 @@ function editorHarness(){
   const node=()=>({value:'',textContent:'',innerHTML:'',classList:{toggle(){}}});
   const host={innerHTML:'',querySelector(selector){if(!elements.has(selector))elements.set(selector,node());return elements.get(selector);},querySelectorAll(){return [];},
     addEventListener(type,fn){listeners[type]=fn;},removeEventListener(type){delete listeners[type];}};
-  const window={NEXUSSourceStudio:studio};
+  const window={NEXUSSourceStudio:studio,NEXUSDialogs:{confirm:async()=>true}};
   vm.runInNewContext(fs.readFileSync(require.resolve('../nexus-source-editor.js'),'utf8'),{window,Blob,URL,setTimeout,clearTimeout,Event,structuredClone,TextDecoder,console});
   return {host,window,listeners};
 }
@@ -110,7 +110,7 @@ test('subtitle selection deletes multiple cues and undo restores them',async()=>
   const {host,window,listeners}=editorHarness();let received;
   const editor=window.NEXUSSourceEditor.mount(host,{name:'a.srt',content:'1\n00:00:00,000 --> 00:00:01,000\nOne\n\n2\n00:00:01,000 --> 00:00:02,000\nTwo\n',getName:()=> 'a.srt',onSave:async v=>{received=v;}});
   const click=action=>listeners.click({target:{closest:()=>({dataset:{sourceAction:action}})}});
-  click('select-all');click('delete-selected');await editor.flush();
+  await click('select-all');await click('delete-selected');await editor.flush();
   assert.equal(studio.parseCues(received.content,'srt').entries.filter(c=>c.kind==='cue').length,0);
   click('undo');await editor.flush();
   assert.equal(studio.parseCues(received.content,'srt').entries.filter(c=>c.kind==='cue').length,2);

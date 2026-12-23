@@ -72,3 +72,23 @@
 .wb-wrap .wb-stack::before{display:none}
 .wb-guides .wb-stack{background-image:repeating-linear-gradient(to right,transparent 0,transparent calc(1ch * var(--wb-tab) - 1px),color-mix(in srgb,var(--wb-fg) 11%,transparent) calc(1ch * var(--wb-tab) - 1px),color-mix(in srgb,var(--wb-fg) 11%,transparent) calc(1ch * var(--wb-tab)));background-position:10px 0;font-family:var(--wb-font);font-size:var(--wb-size)}
 .wb-ruler .wb-stack::after{content:"";position:absolute;top:0;bottom:0;left:calc(10px + var(--wb-ruler));border-left:1px solid color-mix(in srgb,var(--wb-fg) 20%,transparent);pointer-events:none}
+.wb-settings:not([open]){display:none}
+.wb-settings[open]{position:fixed;inset:0;margin:auto;width:min(820px,calc(100vw - 24px));max-width:none;max-height:min(85vh,760px);overflow:auto;z-index:10;padding:18px;color:var(--ink);background:var(--surface);box-shadow:0 20px 70px #0005}
+.wb-settings::backdrop{background:#0007}
+.wb-settings-grid{grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:12px}
+.wb-setting{min-height:42px}
+.wb[data-theme="light"]{color-scheme:light}
+.wb .source-token-tag{color:light-dark(#a22c71,#f08bbd)}
+.wb .source-token-attribute,.wb .source-token-property{color:light-dark(#7750a5,#bc9bf3)}
+.wb .source-token-string{color:light-dark(#287343,#8ccc9a)}
+.wb .source-token-number{color:light-dark(#9a521c,#e6ab70)}
+.wb .source-token-keyword{color:light-dark(#3456ae,#93aeff)}
+.wb .source-token-identifier,.wb .source-token-punctuation{color:var(--wb-fg);font-weight:normal}
+.wb-files{border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:10px;min-width:0}
+.wb-files header{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.wb-files header strong{margin-right:auto;overflow-wrap:anywhere}
+.wb-file-tree{display:grid;gap:3px;max-height:280px;overflow:auto}
+.wb-file-row{display:flex;align-items:center;gap:7px;padding-left:calc(var(--depth) * 15px);min-width:0}
+.wb-file-row>button[data-wb-file]{flex:1;text-align:left;border:0;border-radius:6px;padding:6px 8px;background:transparent;color:var(--ink);cursor:pointer;overflow-wrap:anywhere}
+.wb-file-row>button[data-wb-file]:hover,.wb-file-row>button.active{background:var(--accent-soft);color:var(--accent)}
+.wb-file-row input{accent-color:var(--accent)}
