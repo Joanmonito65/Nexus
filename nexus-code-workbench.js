@@ -13,6 +13,7 @@
     const original=String(content||''),normal=core.normalize(original),eol=original.includes('\r\n')?'\r\n':original.includes('\r')?'\r':'\n';
     let text=normal,p=read(),view=previewable?(p.views[language]||(language==='html'?'split':'code')):'code';
     if(!['code','split','preview'].includes(view))view='code';
+    let worker=null,runTimer=0,consoleOpen=false,previewExpanded=false,runPreview=false;
     let suggestions=[],suggestIndex=0,suggestStart=0,filesOpen=false,selectFiles=false,fileRoot=project?.rootId||null,chosenFiles=new Set(),openFolders=new Set(),previewVersion=0,destroyed=false;
     let rev=0,saved=0,queue=Promise.resolve(),saveTimer=0,previewTimer=0,checkTimer=0,settingsOpen=false,findOpen=false,errors=[],drag=null;
     const $=s=>host.querySelector(s),all=s=>[...host.querySelectorAll(s)];
@@ -31,12 +32,13 @@
       select('layout','Split direction',{auto:'Automatic',columns:'Side by side',rows:'Stacked'})+'</div><small>Drag the divider to resize. Preferences are stored in this browser. Ctrl+Space opens suggestions. Ctrl+F searches the source.</small></dialog>';
     host.innerHTML='<div class="wb"><div class="wb-bar"><strong>'+esc(core.languages.find(x=>x[0]===language)?.[1]||'Source')+'</strong><span data-wb-status role="status">Saved</span><span class="toolbar-spacer"></span>'+
       (previewable?'<div class="wb-views" role="group" aria-label="View">'+button('code','Code')+button('split','Split')+button('preview','Preview')+'</div>':'')+
-      (project?button('files','Files'):'')+button('find','Find / replace')+(language==='json'?button('format','Format JSON'):'')+button('focus','Focus')+button('settings','Settings')+button('download','Download')+button('save','Save')+'</div>'+settings()+
+      (project?button('files','Files')+button('select-files','Select files'):'')+button('console','Console')+button('run','Run')+button('find','Find / replace')+(language==='json'?button('format','Format JSON'):'')+button('focus','Focus')+button('settings','Settings')+button('download','Download')+button('save','Save')+'</div>'+settings()+
       '<section class="wb-files" data-wb-files hidden></section>'+
       '<div class="wb-find" data-wb-find hidden><label>Find <input class="input-control" data-wb-query></label><label>Replace <input class="input-control" data-wb-replace></label><label><input type="checkbox" data-wb-case> Match case</label>'+button('next','Next')+button('replace','Replace')+button('replace-all','Replace all')+button('find','Close')+'<span data-wb-find-status role="status"></span></div>'+
       '<div class="wb-panes" data-wb-panes><section class="wb-code"><div class="wb-label">Source</div><div class="wb-editor"><div class="wb-gutter" data-wb-gutter aria-hidden="true"></div><div class="wb-stack"><pre data-wb-highlight aria-hidden="true"></pre><textarea data-wb-input aria-autocomplete="list" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Source code" maxlength="2000000"></textarea><div class="wb-suggestions" data-wb-suggestions role="listbox" aria-label="Code suggestions" hidden></div></div><canvas class="wb-map" data-wb-map title="Code overview"></canvas></div></section>'+
       '<div class="wb-divider" data-wb-divider role="separator" tabindex="0" aria-label="Resize panes" aria-valuemin="20" aria-valuemax="80"></div>'+
-      '<section class="wb-preview"><div class="wb-label">Local preview '+button('refresh','Refresh')+'</div><iframe sandbox="" title="Local preview" data-wb-frame></iframe></section></div>'+
+      '<section class="wb-preview"><div class="wb-label"><span>Local preview</span><div class="wb-preview-actions">'+button('refresh','Refresh')+button('preview-full','Full screen')+button('preview-tab','New tab')+'</div></div><iframe sandbox="" title="Local preview" data-wb-frame></iframe></section></div>'+
+      '<section class="wb-console" data-wb-console hidden><header><strong>Console</strong><span data-wb-run-status role="status">Ready</span>'+button('run','Run')+button('stop-run','Stop')+button('clear-console','Clear')+button('console','Close')+'</header><div class="wb-console-options"><label>Standard input<textarea class="textarea-control" data-wb-stdin rows="2" placeholder="One input value per line"></textarea></label><label>Time limit (seconds)<input class="input-control" type="number" data-wb-timeout min="5" max="120" value="30"></label><small>Local runtimes · JavaScript, TypeScript, Python, SQL and Lua. HTML runs in preview.</small></div><div data-wb-output class="wb-output" role="log" aria-live="polite"></div></section>'+
       '<footer class="wb-footer"><span data-wb-position>Ln 1, Col 1</span><span data-wb-count role="status"></span></footer><div class="wb-diagnostics" data-wb-errors hidden></div></div>';
     const input=$('[data-wb-input]');input.value=text;
     const apply=()=>{
@@ -86,11 +88,13 @@
       const frame=$('[data-wb-frame]'),csp='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data: blob:; font-src data:">';
       if(language==='html'){
         const version=++previewVersion;let html=text;
-        if(project&&root.NEXUSCodeProject){try{html=await root.NEXUSCodeProject.buildPreview(text,project.path,project.entries,project.read,{scripts:p.runScripts});}catch{html=text;}}
+        if(project&&root.NEXUSCodeProject){try{html=await root.NEXUSCodeProject.buildPreview(text,project.path,project.entries,project.read,{scripts:p.runScripts||runPreview});}catch{html=text;}}
         if(destroyed||version!==previewVersion)return;
-        frame.setAttribute('sandbox',p.runScripts?'allow-scripts':'');
-        const policy=p.runScripts?csp.replace("default-src","script-src 'unsafe-inline' data:; default-src"):csp;
-        const doctype=html.match(/^\s*<!doctype[^>]*>/i);frame.srcdoc=doctype?doctype[0]+policy+html.slice(doctype[0].length):policy+html;return;}
+        const scripts=p.runScripts||runPreview;
+        frame.setAttribute('sandbox',scripts?'allow-scripts':'');
+        const policy=scripts?csp.replace("default-src","script-src 'unsafe-inline' data:; default-src"):csp;
+        const bridge=scripts?'<script>(function(){for(const level of ["log","info","warn","error","debug"]){console[level]=(...args)=>parent.postMessage({nexusPreviewConsole:true,type:level,text:args.map(v=>{try{return typeof v==="string"?v:JSON.stringify(v)}catch{return String(v)}}).join(" ")},"*")}addEventListener("error",e=>parent.postMessage({nexusPreviewConsole:true,type:"error",text:e.message},"*"))})()<\/script>':'';
+        const doctype=html.match(/^\s*<!doctype[^>]*>/i);frame.srcdoc=doctype?doctype[0]+policy+bridge+html.slice(doctype[0].length):policy+bridge+html;return;}
       let body=esc(text);
       if(language==='json'){try{body=esc(JSON.stringify(JSON.parse(text),null,2));}catch{}}
       if(language==='markdown'){
@@ -104,6 +108,67 @@
         frame.srcdoc=csp+'<style>body{font:16px/1.5 system-ui;padding:16px;overflow-wrap:anywhere}</style>'+body;return;
       }
       frame.srcdoc=csp+'<style>body{font:14px/1.5 monospace;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px}</style><body>'+body+'</body>';
+    };
+    const consoleStatus=message=>{const n=$('[data-wb-run-status]');if(n)n.textContent=message;};
+    const output=(type,message)=>{
+      const box=$('[data-wb-output]');if(!box)return;
+      const row=document.createElement('div');row.className='wb-output-line wb-output-'+(['log','info','warn','error','debug','system'].includes(type)?type:'log');
+      row.textContent=String(message);box.appendChild(row);while(box.children.length>1000)box.firstElementChild.remove();box.scrollTop=box.scrollHeight;
+    };
+    const showConsole=show=>{consoleOpen=show;$('[data-wb-console]').hidden=!show;};
+    const stopRun=()=>{clearTimeout(runTimer);if(worker){worker.terminate();worker=null;}consoleStatus('Stopped');};
+    const run=()=>{
+      showConsole(true);stopRun();
+      const runtime=root.NEXUSCodeConsole,stdin=$('[data-wb-stdin]')?.value||'';
+      const seconds=Math.max(5,Math.min(120,Number($('[data-wb-timeout]')?.value)||30));
+      const watch=active=>{
+        runTimer=setTimeout(()=>{if(worker===active){stopRun();output('warn','Execution stopped at the time limit.');}},seconds*1000);
+      };
+      const runJS=source=>{
+        const url=URL.createObjectURL(new Blob([runtime.workerSource(source,stdin)],{type:'text/javascript'}));
+        try{worker=new Worker(url,{type:'module'});}finally{URL.revokeObjectURL(url);}
+        const active=worker;consoleStatus('Running JavaScript');watch(active);
+        active.onmessage=e=>{if(worker!==active)return;const m=e.data||{};if(m.type==='done'){stopRun();consoleStatus('Finished');}else output(m.type,m.text);};
+        active.onerror=e=>{if(worker!==active)return;output('error',e.message||'JavaScript execution failed.');stopRun();consoleStatus('Failed');};
+      };
+      if(language==='html'){runPreview=true;if(view==='code'){view='split';apply();}void preview();consoleStatus('HTML preview running');return;}
+      try{
+        if(language==='javascript'&&runtime){runJS(text);return;}
+        if(!['python','sql','lua','typescript'].includes(language)){output('system','No local runtime for this language. Available runtimes are listed above.');consoleStatus('Unavailable');return;}
+        const url=new URL('nexus-runtime-worker.js',document.baseURI);
+        if(url.protocol==='file:'){output('system','For the full local runtime, open NEXUS through run-nexus.bat or run-nexus.sh. Direct file URLs cannot reliably load WebAssembly runtimes.');consoleStatus('Local server required');return;}
+        worker=new Worker(url);const active=worker;consoleStatus('Loading local runtime…');watch(active);
+        active.onmessage=e=>{
+          if(worker!==active)return;const m=e.data||{};
+          if(m.type==='status'){consoleStatus(m.text);return;}
+          if(m.type==='compiled'){
+            stopRun();try{output('system','TypeScript transpiled · syntax checks only');runJS(m.text);}catch(error){output('error',error.message);consoleStatus('Failed');}return;
+          }
+          if(m.type==='done'){stopRun();consoleStatus('Finished');return;}
+          if(m.type==='failed'){output('error',(m.phase==='load'?'Runtime could not load: ':'')+(m.text||'Execution failed.'));stopRun();consoleStatus('Failed');return;}
+          output(m.type,m.text);
+        };
+        active.onerror=e=>{if(worker!==active)return;output('error',e.message||'Local runtime failed to load.');stopRun();consoleStatus('Failed');};
+        active.postMessage({language,source:text,stdin});
+      }catch(e){stopRun();output('error','Runtime unavailable: '+e.message);consoleStatus('Failed');}
+    };
+    const onPreviewMessage=e=>{if(e.source===$('[data-wb-frame]')?.contentWindow&&e.data?.nexusPreviewConsole===true){showConsole(true);output(e.data.type,e.data.text);}};
+    const syncFullscreen=()=>{
+      const panel=$('.wb-preview'),b=$('[data-wb-action="preview-full"]');if(!panel||!b)return;
+      b.textContent=(document.fullscreenElement===panel||previewExpanded)?'Exit full screen':'Full screen';
+    };
+    const escapePreview=e=>{if(e.key==='Escape'&&previewExpanded){previewExpanded=false;$('.wb-preview').classList.remove('wb-preview-expanded');syncFullscreen();}};
+    const fullPreview=async()=>{
+      const panel=$('.wb-preview');
+      if(document.fullscreenElement===panel){await document.exitFullscreen();return;}
+      if(previewExpanded){previewExpanded=false;panel.classList.remove('wb-preview-expanded');syncFullscreen();return;}
+      try{if(panel.requestFullscreen){await panel.requestFullscreen();return;}}catch{}
+      previewExpanded=true;panel.classList.add('wb-preview-expanded');syncFullscreen();
+    };
+    const openPreviewTab=()=>{
+      const frame=$('[data-wb-frame]'),html=frame?.srcdoc;if(!html)return;
+      const wrapper='<!doctype html><meta charset="utf-8"><title>NEXUS preview</title><style>html,body,iframe{width:100%;height:100%;margin:0;border:0;display:block}</style><iframe sandbox="'+(frame.getAttribute('sandbox')||'')+'" srcdoc="'+esc(html)+'"></iframe>';
+      const url=URL.createObjectURL(new Blob([wrapper],{type:'text/html'}));window.open(url,'_blank','noopener');setTimeout(()=>URL.revokeObjectURL(url),60000);
     };
     const flush=()=>{
       clearTimeout(saveTimer);if(rev===saved)return queue;
@@ -160,17 +225,18 @@
     };
     const renderFiles=()=>{
       const panel=$('[data-wb-files]');if(!panel||!project)return;panel.hidden=!filesOpen;if(!filesOpen)return;
-      const rows=[],seen=new Set(),walk=(parent,depth)=>{
+      const rows=[],visible=[],seen=new Set(),walk=(parent,depth)=>{
         for(const entry of project.entries.filter(x=>x.parentId===parent).sort((a,b)=>(a.type===b.type?0:a.type==='folder'?-1:1)||a.name.localeCompare(b.name))){
-          if(seen.has(entry.id))continue;seen.add(entry.id);
+          if(seen.has(entry.id))continue;seen.add(entry.id);visible.push(entry.id);
           const folder=entry.type==='folder',open=openFolders.has(entry.id);
           rows.push('<div class="wb-file-row" style="--depth:'+depth+'">'+(selectFiles?'<input type="checkbox" data-wb-file-check="'+esc(entry.id)+'" '+(chosenFiles.has(entry.id)?'checked':'')+' aria-label="Select '+esc(entry.name)+'">':'')+
             '<button type="button" data-wb-file="'+esc(entry.id)+'" class="'+(entry.path===project.path?'active':'')+'">'+(folder?(open?'▾ ':'▸ '):'· ')+esc(entry.name)+'</button>'+(folder?'<button type="button" class="button button-small wb-enter-folder" data-wb-root="'+esc(entry.id)+'" title="Browse this folder">Open folder</button>':'')+'</div>');
           if(folder&&open)walk(entry.id,depth+1);
         }
       };walk(fileRoot,0);
-      panel.innerHTML='<header><strong>Project files · '+esc(project.entries.find(x=>x.id===fileRoot)?.path||'/')+'</strong>'+(fileRoot?button('file-up','Up'):'')+button('file-new','New file')+button('folder-new','New folder')+button('file-select',selectFiles?'Done selecting':'Select')+
-        (selectFiles?button('file-delete','Move selected to Trash'):'')+'</header><div class="wb-file-tree">'+(rows.join('')||'<p>No files in this folder.</p>')+'</div>';
+      panel._visibleIds=visible;
+      const selectButton=$('[data-wb-action="select-files"]');if(selectButton){selectButton.textContent=selectFiles?'Done selecting':'Select files';selectButton.setAttribute('aria-pressed',String(selectFiles));}
+      panel.innerHTML='<header><strong>Project files · '+esc(project.entries.find(x=>x.id===fileRoot)?.path||'/')+'</strong>'+(fileRoot?button('file-up','Up'):'')+button('file-new','New file')+button('folder-new','New folder')+(selectFiles?'<span>'+chosenFiles.size+' selected</span>'+button('file-all','Select visible')+button('file-clear','Clear')+button('file-delete','Move selected to Trash'):'')+'</header><div class="wb-file-tree">'+(rows.join('')||'<p>No files in this folder.</p>')+'</div>';
     };
     const onClick=e=>{
       const b=e.target.closest('button');if(!b)return;
@@ -185,7 +251,15 @@
       if(b.dataset.wbError!==undefined){const d=errors[+b.dataset.wbError];if(d){input.focus();input.setSelectionRange(d.at,d.at);}return;}
       const a=b.dataset.wbAction;if(!a)return;
       if(a==='files'){filesOpen=!filesOpen;renderFiles();return;}
-      if(a==='file-select'){selectFiles=!selectFiles;if(!selectFiles)chosenFiles.clear();renderFiles();return;}
+      if(a==='select-files'){filesOpen=true;selectFiles=!selectFiles;if(!selectFiles)chosenFiles.clear();b.textContent=selectFiles?'Done selecting':'Select files';b.setAttribute('aria-pressed',String(selectFiles));renderFiles();return;}
+      if(a==='console'){showConsole(!consoleOpen);return;}
+      if(a==='run'){run();return;}
+      if(a==='stop-run'){stopRun();const wasPreview=runPreview;runPreview=false;if(wasPreview&&!p.runScripts)void preview();return;}
+      if(a==='clear-console'){$('[data-wb-output]').textContent='';return;}
+      if(a==='preview-full'){void fullPreview();return;}
+      if(a==='preview-tab'){openPreviewTab();return;}
+      if(a==='file-all'){for(const id of $('[data-wb-files]')._visibleIds||[])chosenFiles.add(id);renderFiles();return;}
+      if(a==='file-clear'){chosenFiles.clear();renderFiles();return;}
       if(a==='file-up'){fileRoot=project?.entries.find(x=>x.id===fileRoot)?.parentId||null;chosenFiles.clear();openFolders.clear();renderFiles();return;}
       if(a==='file-new'){void project?.newFile(fileRoot);return;}
       if(a==='folder-new'){void project?.newFolder(fileRoot);return;}
@@ -208,7 +282,7 @@
       const ok=write(p);apply();refresh();if(p.live)preview();if(!ok)status('Preferences could not be saved',true);
     };
     const onInput=e=>{if(e.target===input)edit();else if(e.target.matches('[data-wb-pref]'))pref(e);};
-    const onChange=e=>{if(e.target.matches('[data-wb-file-check]')){const id=e.target.dataset.wbFileCheck;e.target.checked?chosenFiles.add(id):chosenFiles.delete(id);}else if(e.target.matches('[data-wb-pref]'))pref(e);};
+    const onChange=e=>{if(e.target.matches('[data-wb-file-check]')){const id=e.target.dataset.wbFileCheck;e.target.checked?chosenFiles.add(id):chosenFiles.delete(id);renderFiles();}else if(e.target.matches('[data-wb-pref]'))pref(e);};
     const onKey=e=>{
       const mod=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();
       if(e.target===input&&mod&&e.code==='Space'){e.preventDefault();e.stopPropagation();suggest(true);return;}
@@ -250,11 +324,13 @@
     const blur=e=>{if(e.target===input)closeSuggestions();};
     const selection=()=>position(),resize=()=>{apply();gutter();map();};
     const handlers=[['click',onClick],['input',onInput],['change',onChange],['keydown',onKey],['keydown',dividerKey],['keyup',selection],['focusout',blur],['click',selection],['scroll',scroll,true],['pointerdown',down],['pointermove',move],['pointerup',up],['pointercancel',up]];
+    window.addEventListener?.('message',onPreviewMessage);
+    if(typeof document!=='undefined'){document.addEventListener('fullscreenchange',syncFullscreen);document.addEventListener('keydown',escapePreview);}
     const settingsDialog=$('[data-wb-settings]'),onSettingsClose=()=>{settingsOpen=false;};
     settingsDialog.addEventListener?.('close',onSettingsClose);
     apply();refresh();preview();for(const [event,fn,capture] of handlers)host.addEventListener(event,fn,!!capture);
     const observer=typeof ResizeObserver!=='undefined'?new ResizeObserver(resize):null;observer?.observe(host);
-    return {flush,changed,destroy(){destroyed=true;host.closest('.editor-modal')?.classList.remove('wb-focus');settingsDialog.removeEventListener?.('close',onSettingsClose);if(settingsDialog.open)settingsDialog.close();clearTimeout(saveTimer);clearTimeout(previewTimer);clearTimeout(checkTimer);observer?.disconnect();for(const [event,fn,capture] of handlers)host.removeEventListener(event,fn,!!capture);}};
+    return {flush,changed,destroy(){destroyed=true;stopRun();window.removeEventListener?.('message',onPreviewMessage);if(typeof document!=='undefined'){document.removeEventListener('fullscreenchange',syncFullscreen);document.removeEventListener('keydown',escapePreview);}host.closest('.editor-modal')?.classList.remove('wb-focus');settingsDialog.removeEventListener?.('close',onSettingsClose);if(settingsDialog.open)settingsDialog.close();clearTimeout(saveTimer);clearTimeout(previewTimer);clearTimeout(checkTimer);observer?.disconnect();for(const [event,fn,capture] of handlers)host.removeEventListener(event,fn,!!capture);}};
   };
   root.NEXUSCodeWorkbench={mount};
 })(window);

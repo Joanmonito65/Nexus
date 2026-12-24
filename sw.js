@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nexus-web-shell-v69';
+const CACHE_NAME = 'nexus-web-shell-v71';
 const APP_SHELL = [
   './',
   './index.html',
@@ -14,6 +14,8 @@ const APP_SHELL = [
   './nexus-converter.css',
   './nexus-code-workbench.css',
   './nexus-code-project.js',
+  './nexus-code-console.js',
+  './nexus-runtime-worker.js',
   './nexus-code-workbench.js',
   './nexus-source-studio.css',
   './vendor/acorn.js',
@@ -44,7 +46,11 @@ const APP_SHELL = [
   './manifest.webmanifest',
   './nexus-icon.svg'
 ];
-const APP_SHELL_URLS = new Set(APP_SHELL.map(path => new URL(path, self.location.href).href));
+const RUNTIME_ASSETS = [
+  './vendor/pyodide/pyodide.mjs','./vendor/pyodide/pyodide.asm.mjs','./vendor/pyodide/pyodide.asm.wasm','./vendor/pyodide/python_stdlib.zip','./vendor/pyodide/pyodide-lock.json',
+  './vendor/sqljs/sql-wasm.js','./vendor/sqljs/sql-wasm.wasm','./vendor/wasmoon/index.js','./vendor/wasmoon/glue.wasm','./vendor/typescript/typescript.js'
+];
+const APP_SHELL_URLS = new Set([...APP_SHELL,...RUNTIME_ASSETS].map(path => new URL(path, self.location.href).href));
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));
 });

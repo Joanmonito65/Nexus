@@ -88,3 +88,9 @@ Editor windows place save, export, version-history, delete, and close controls i
 - EML/MBOX parsing and selective exports are not included.
 
 No browser application can guarantee recovery after its site data is cleared. Keep a portable backup outside the browser.
+
+### Code Studio local runtimes
+
+The loopback launcher supports JavaScript, TypeScript, Python, SQLite SQL, and Lua. HTML runs in the preview. Python includes its standard library, with standard input supplied in the Console panel. TypeScript is transpiled with syntax diagnostics and executed as JavaScript, without full project type checking. SQL and Lua start with fresh state on each run. JavaScript runs in a worker without a DOM. Other editor languages provide editing and highlighting without an execution runtime.
+
+Use **run-nexus.bat** or **run-nexus.sh** for the WebAssembly runtimes. Direct file URLs cannot reliably load them. Each run can be stopped, and the console provides a configurable time limit. Runtime assets are bundled locally and loaded on demand. Their versions and licenses are recorded in `vendor/code-runtimes.json` and the corresponding vendor directories.

@@ -26,6 +26,55 @@
   const isSubtitle=name=>['srt','vtt'].includes(languageFor(name));
   const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const keyword=new Set(('as async await break case catch class const continue def default del do else enum except export extends false finally fn for from func function if import in interface let new nil null package pass private public raise return self static struct super switch this throw true try type var void while with yield int float double char bool string string fn impl use pub mut match move lambda None True False SELECT FROM WHERE JOIN INSERT UPDATE DELETE CREATE TABLE AND OR NOT AS').split(/\s+/));
+  const languageWords={
+    python:'and as assert async await break class continue def del elif except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield True False None',
+    javascript:'async await const let var function class import export from extends new return if else for while switch case break continue try catch finally throw typeof instanceof this true false null undefined',
+    typescript:'interface type enum implements extends keyof readonly declare namespace abstract as satisfies unknown never any number string boolean',
+    java:'abstract assert boolean byte char double enum final implements instanceof int long package protected synchronized throws transient volatile',
+    c:'auto const double enum extern float inline int long register restrict short signed sizeof static struct typedef union unsigned volatile',
+    cpp:'auto constexpr decltype explicit friend inline namespace noexcept nullptr operator template typename using virtual volatile',
+    csharp:'abstract async await base decimal delegate event internal namespace override partial sealed using virtual',
+    go:'chan defer fallthrough go map range select type var func package import interface struct',
+    rust:'async await crate dyn enum impl let match mod move mut pub ref self trait unsafe use where',
+    ruby:'begin case class def do end ensure module rescue unless until when yield',
+    php:'echo endforeach endif extends foreach function namespace public require use',
+    sql:'SELECT FROM WHERE JOIN INNER LEFT RIGHT ON INSERT INTO VALUES UPDATE SET DELETE CREATE TABLE ALTER DROP GROUP BY ORDER HAVING DISTINCT NULL',
+    shell:'if then else elif fi for do done case esac function export local in',
+    powershell:'param function foreach in if else elseif switch try catch finally return begin process end',
+    swift:'actor associatedtype extension fileprivate guard inout protocol repeat some throws typealias var',
+    kotlin:'data fun val var when object companion suspend internal override',
+    lua:'local function end elseif then repeat until and or not',
+    dart:'class import final var dynamic factory mixin late async await',
+    r:'function if else for in while repeat next break TRUE FALSE NULL',
+    graphql:'query mutation subscription fragment on schema type input enum interface',
+    zig:'const var fn pub comptime defer errdefer error union struct enum switch try catch',
+    nim:'proc func let var type object import from when template macro iterator',
+    ocaml:'let rec match with function fun module struct sig end type open in',
+    fsharp:'let rec match with function fun module type open mutable member namespace',
+    vb:'Public Private Function Sub End Dim As If Then Else For Each Next Return Class',
+    objc:'interface implementation end property synthesize nonatomic id void',
+    objcpp:'interface implementation end property synthesize namespace template class',
+    asm:'section global mov add sub call ret push pop jmp cmp',
+    gdscript:'extends class_name func var const signal await match pass elif',
+    dockerfile:'FROM RUN COPY ADD WORKDIR ENV ARG CMD ENTRYPOINT EXPOSE USER',
+    makefile:'include define endef ifdef ifndef endif',
+    scala:'val var def object trait case match extends with import implicit',
+    haskell:'data type newtype class instance where let in case of do module import',
+    julia:'function end struct mutable using import export macro begin let',
+    groovy:'def class import package trait extends implements in',
+    perl:'my our sub use package strict foreach unless elsif',
+    elixir:'def defp defmodule do end fn case cond with use alias',
+    clojure:'def defn fn let loop recur ns require if when',
+    yaml:'true false null yes no',
+    toml:'true false',
+    ini:'true false',
+    typescript:'interface type enum implements extends keyof readonly declare namespace abstract as satisfies unknown never any number string boolean',
+    jsx:'const let function return if else import export from',
+    tsx:'const let function return if else import export from interface type',
+    csharp:'abstract async await base decimal delegate event internal namespace override partial sealed using virtual'
+
+  };
+  const wordsFor=language=>new Set(((languageWords[language]||'')+' '+(language==='typescript'?languageWords.javascript:'')).trim().split(/\s+/).filter(Boolean));
   const hashComment=new Set(['python','ruby','shell','powershell','yaml','perl','r','julia','elixir','toml','ini']);
   const markup=new Set(['html','xml','jsx','tsx']);
   const jsTokens=(text)=>{
@@ -35,7 +84,7 @@
       const stream=acorn.tokenizer(text,{ecmaVersion:'latest',sourceType:'module'});
       for(;;){
         const t=stream.getToken(),label=t.type.label;if(label==='eof')break;
-        let kind=t.type.keyword?'keyword':label==='num'||label==='bigint'?'number':['string','template','regexp'].includes(label)?'string':label==='name'?(previous==='.'?'property':'identifier'):'punctuation';
+        let kind=t.type.keyword?'keyword':label==='num'||label==='bigint'?'number':['string','template','regexp'].includes(label)?'string':label==='name'?(previous==='.'?'property':/^\s*\(/.test(text.slice(t.end,t.end+40))?'function':'identifier'):'punctuation';
         tokens.push({start:t.start,end:t.end,kind});previous=label;
       }
       return tokens;
@@ -51,10 +100,18 @@
   };
   const scan=(source,language)=>{
 
-    const text=String(source),tokens=[],errors=[],stack=[];let i=0;
+    const text=String(source),tokens=[],errors=[],stack=[],words=wordsFor(language);let i=0;
     const issue=(at,message)=>{if(errors.length<30)errors.push({at,message});};
     if(text.length>250000)return {tokens:[],errors:[],limited:true};
-    if(['text','markdown','srt','vtt'].includes(language))return {tokens,errors,limited:false};
+    if(language==='text')return {tokens,errors,limited:false};
+    if(['markdown','srt','vtt'].includes(language)){
+      let at=0;for(const line of text.split('\n')){
+        if(language==='markdown'&&/^\s{0,3}#{1,6}\s/.test(line))tokens.push({start:at,end:at+line.length,kind:'tag'});
+        else if(language!=='markdown'&&(/-->|^WEBVTT/.test(line)))tokens.push({start:at,end:at+line.length,kind:'number'});
+        else if(language==='markdown'){for(const m of line.matchAll(/`[^`]+`|\*\*[^*]+\*\*/g))tokens.push({start:at+m.index,end:at+m.index+m[0].length,kind:'string'});}
+        at+=line.length+1;
+      }return {tokens,errors,limited:false};
+    }
     if(['html','xml','vue','svelte','astro'].includes(language)){
       while(i<text.length){
         const start=text.indexOf('<',i);if(start<0)break;
@@ -80,7 +137,7 @@
     }
     while(i<text.length){
       const start=i,c=text[i],next=text[i+1];let kind='';
-      if((c==='/'&&next==='/'&&!['css','scss','less'].includes(language)&&!hashComment.has(language)&&!markup.has(language))||(c==='#'&&hashComment.has(language))||(c==='-'&&next==='-'&&language==='sql')){
+      if((c==='/'&&next==='/'&&!['css','scss','less'].includes(language)&&!hashComment.has(language)&&!markup.has(language))||(c==='#'&&hashComment.has(language))||(c==='-'&&next==='-'&&['sql','lua','haskell'].includes(language))||(c===';'&&['ini','asm','clojure'].includes(language))){
         i=text.indexOf('\n',i);if(i<0)i=text.length;kind='comment';
       }else if(c==='/'&&next==='*'&&!hashComment.has(language)){
         const end=text.indexOf('*/',i+2);i=end<0?text.length:end+2;kind='comment';if(end<0)issue(start,'Unclosed block comment.');
@@ -93,7 +150,11 @@
         if(!closed)issue(start,'Unclosed string.');kind='string';
       }else if(/[A-Za-z_$]/.test(c)){
         i++;while(i<text.length&&/[\w$]/.test(text[i]))i++;
-        if(keyword.has(text.slice(start,i)))kind='keyword';
+        const word=text.slice(start,i);
+        if(words.has(word)||words.has(word.toUpperCase())&&['sql','dockerfile','vb'].includes(language)||keyword.has(word))kind='keyword';
+        else if(/^\s*\(/.test(text.slice(i,i+40)))kind='function';
+        else if(text[start-1]==='.')kind='property';
+        else kind='identifier';
       }else if(/[0-9]/.test(c)){
         i++;while(i<text.length&&/[\w.]/.test(text[i]))i++;kind='number';
       }else{

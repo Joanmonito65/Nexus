@@ -6,6 +6,7 @@
     const language=core.languageFor(name),subtitle=core.isSubtitle(name),format=language;
     if(!subtitle&&root.NEXUSCodeWorkbench)return root.NEXUSCodeWorkbench.mount(host,{name,content,getName,onSave,project});
     const original=String(content||''),normalized=core.normalize(original),eol=original.includes('\r\n')?'\r\n':original.includes('\r')?'\r':'\n';
+    let fileSelectionOpen=false,selectedFiles=new Set();
     let cueLimit=200,selected=new Set(),history=[],historyIndex=0,lastCueInput=null,playhead=0,playing=false,frame=0,lastFrame=0,lastPaint=0,playerEnd=0,compact=true,moreOpen=false,selectMode=false,expanded=new Set();
     let text=normalized,doc=null,mode=subtitle?'cues':'code',timer=0,previewTimer=0,checkTimer=0,revision=0,saved=0,queue=Promise.resolve(),destroyed=false,diagnostics=[];
     const stamp=d=>{let i=0;for(const c of d.entries)if(c.kind==='cue')c._origin=i++;return d;};
@@ -35,10 +36,11 @@
       return rows.join('')||'<p class="footer-note">'+(query?'No matching cues.':'No cues yet. Add a cue to begin.')+'</p>';
     };
     const render=()=>{
-      host.innerHTML=`<div class="source-studio"><div class="source-bar"><span class="type-pill">${esc(core.languages.find(x=>x[0]===language)?.[1]||'Text')}</span><span data-source-status role="status">Saved</span><span class="toolbar-spacer"></span>${subtitle?'<button class="button button-small" data-source-mode="cues">Cue editor</button><button class="button button-small" data-source-mode="raw">Raw file</button><button class="button button-small" data-source-action="undo">Undo</button><button class="button button-small" data-source-action="redo">Redo</button><button class="button button-small" data-source-action="import">Import cues</button><input type="file" data-cue-import accept=".srt,.vtt" hidden>':'<button class="button button-small" data-source-mode="code">Source</button>'}${language==='html'?'<button class="button button-small" data-source-mode="preview">HTML preview</button>':''}${language==='json'?'<button class="button button-small" data-source-action="format-json">Format JSON</button>':''}<button class="button button-small" data-source-action="download">Download</button><button class="button button-primary button-small" data-source-action="save">Save</button></div>
+      host.innerHTML=`<div class="source-studio"><div class="source-bar"><span class="type-pill">${esc(core.languages.find(x=>x[0]===language)?.[1]||'Text')}</span><span data-source-status role="status">Saved</span><span class="toolbar-spacer"></span>${subtitle?'<button class="button button-small" data-source-mode="cues">Cue editor</button><button class="button button-small" data-source-mode="raw">Raw file</button><button class="button button-small" data-source-action="select-mode">Select subtitles</button><button class="button button-small" data-source-action="undo">Undo</button><button class="button button-small" data-source-action="redo">Redo</button><button class="button button-small" data-source-action="import">Import cues</button><input type="file" data-cue-import accept=".srt,.vtt" hidden>':'<button class="button button-small" data-source-mode="code">Source</button>'}${subtitle&&project?'<button class="button button-small" data-source-action="select-files">Select files</button>':''}${language==='html'?'<button class="button button-small" data-source-mode="preview">HTML preview</button>':''}${language==='json'?'<button class="button button-small" data-source-action="format-json">Format JSON</button>':''}<button class="button button-small" data-source-action="download">Download</button><button class="button button-primary button-small" data-source-action="save">Save</button></div>
       <div class="source-pane" ${mode==='code'||mode==='raw'?'':'hidden'}>${codePane()}<div class="source-diagnostics"><strong>Diagnostics</strong><span data-source-count></span><div data-source-errors></div></div></div>
+      ${subtitle&&project?'<section class="source-file-selection" data-sub-files hidden></section>':''}
       ${subtitle?`<div class="source-cues-pane" ${mode==='cues'?'':'hidden'}>
-      <div class="source-cue-tools"><input class="input-control" data-cue-search placeholder="Find subtitle text" aria-label="Find subtitle text"><button class="button button-primary button-small" data-source-action="add-cue">New subtitle</button><button class="button button-small" data-source-action="select-mode">Select</button><button class="button button-small" data-source-action="more" aria-expanded="${moreOpen}">${moreOpen?'Show less':'More'}</button></div>
+      <div class="source-cue-tools"><input class="input-control" data-cue-search placeholder="Find subtitle text" aria-label="Find subtitle text"><button class="button button-primary button-small" data-source-action="add-cue">New subtitle</button><button class="button button-small" data-source-action="more" aria-expanded="${moreOpen}">${moreOpen?'Show less':'More'}</button></div>
       <div class="source-selection-tools" data-sub-selection ${selectMode?'':'hidden'}><button class="button button-small" data-source-action="select-visible">Select visible</button><button class="button button-small" data-source-action="select-all">Select all</button><button class="button button-small" data-source-action="clear-selection">Clear</button><span data-selection-count role="status"></span><button class="button button-small" data-source-action="delete-selected">Delete selected</button><button class="button button-small" data-source-action="duplicate-selected">Duplicate</button><button class="button button-small" data-source-action="merge-selected">Merge</button></div>
       <div data-sub-advanced ${moreOpen?'':'hidden'}>
       <div class="source-cue-tools"><button class="button button-small" data-source-action="toggle-compact">${compact?'Full details':'Transcript view'}</button><button class="button button-small" data-source-action="sort-time">Sort by time</button><label>Shift seconds<input class="input-control" data-cue-shift type="number" step="0.001" value="0"></label><select class="select-control" data-shift-scope aria-label="Shift scope"><option value="all">All cues</option><option value="selected">Selected cues</option></select><button class="button button-small" data-source-action="shift">Apply shift</button><button class="button button-small" data-source-action="reset-times">Reset timing</button></div>
@@ -50,7 +52,7 @@
       const input=$('[data-source-input]');if(input)input.value=text;
       if(subtitle&&doc)$('[data-cue-list]').innerHTML=cueRows();
       all('[data-source-mode]').forEach(b=>{b.classList.toggle('active',b.dataset.sourceMode===mode);b.setAttribute('aria-pressed',String(b.dataset.sourceMode===mode));});
-      updateSelection();updatePlayer();refreshCode();if(mode==='preview')refreshPreview();
+      updateSelection();updatePlayer();refreshCode();if(fileSelectionOpen)renderFileSelection();if(mode==='preview')refreshPreview();
     };
     const duration=()=>doc?doc.entries.reduce((max,c)=>c.kind==='cue'?Math.max(max,c.end):max,0):0;
     const updatePlayer=()=>{
@@ -123,10 +125,19 @@
         text=core.buildCues(doc);const input=$('[data-source-input]');if(input)input.value=text;updatePlayer();changed();
       }catch(e){error.textContent=e.message;status('Correct invalid cue times before saving.',true);}
     };
+    const renderFileSelection=()=>{
+      const panel=$('[data-sub-files]');if(!panel||!project)return;panel.hidden=!fileSelectionOpen;if(!fileSelectionOpen)return;
+      const files=project.entries.filter(x=>x.type==='file').sort((a,b)=>a.path.localeCompare(b.path));
+      panel.innerHTML='<header><strong>Workspace files</strong><span data-sub-file-count role="status">'+selectedFiles.size+' selected</span><button class="button button-small" data-sub-file-action="all">Select all</button><button class="button button-small" data-sub-file-action="clear">Clear</button><button class="button button-small" data-sub-file-action="delete" '+(selectedFiles.size?'':'disabled')+'>Move selected to Trash</button></header><div class="source-file-list">'+(files.map(f=>'<label><input type="checkbox" data-sub-file-check="'+esc(f.id)+'" '+(selectedFiles.has(f.id)?'checked':'')+'><span>'+esc(f.path)+'</span></label>').join('')||'<p>No files available.</p>')+'</div>';
+    };
+    const updateFileCount=()=>{
+      const n=$('[data-sub-file-count]'),b=$('[data-sub-file-action="delete"]');if(n)n.textContent=selectedFiles.size+' selected';if(b)b.disabled=!selectedFiles.size;
+    };
     const onInput=event=>{
       const t=event.target;
       if(t.matches('[data-player-seek]')){playhead=Number(t.value);updatePlayer();return;}
       if(t.matches('[data-source-input]')){text=t.value;clearTimeout(checkTimer);if(text.length>25000)checkTimer=setTimeout(refreshCode,120);else refreshCode();changed();if(mode==='preview'){clearTimeout(previewTimer);previewTimer=setTimeout(refreshPreview,250);}return;}
+      if(t.matches('[data-sub-file-check]')){t.checked?selectedFiles.add(t.dataset.subFileCheck):selectedFiles.delete(t.dataset.subFileCheck);updateFileCount();return;}
       if(t.matches('[data-cue-select]')){const i=Number(t.dataset.cueSelect);t.checked?selected.add(i):selected.delete(i);updateSelection();return;}
       if(t.matches('[data-cue-text]'))lastCueInput=t;
       if(t.matches('[data-cue-search]')){if(!validCues()){status('Correct invalid cue times before filtering.',true);return;}cueLimit=200;refreshCues();return;}
@@ -134,6 +145,13 @@
     };
     const onClick=async event=>{
       const b=event.target.closest('button');if(!b)return;
+      if(b.dataset.subFileAction&&project){
+        const a=b.dataset.subFileAction;if(a==='all')project.entries.filter(x=>x.type==='file').forEach(x=>selectedFiles.add(x.id));
+        if(a==='clear')selectedFiles.clear();
+        if(a==='delete'){if(selectedFiles.size)await project.trash([...selectedFiles]);return;}
+        renderFileSelection();return;
+      }
+      if(b.dataset.sourceAction==='select-files'&&project){fileSelectionOpen=!fileSelectionOpen;if(!fileSelectionOpen)selectedFiles.clear();b.textContent=fileSelectionOpen?'Done selecting files':'Select files';renderFileSelection();return;}
       if(b.dataset.sourceMode){
         const next=b.dataset.sourceMode;if(next===mode)return;
         if(mode==='cues'&&!validCues()){status('Correct invalid cue times first.',true);return;}
@@ -156,7 +174,7 @@
       }
       if(b.dataset.sourceAction==='select-mode'){
         if(!validCues())return;selectMode=!selectMode;if(!selectMode)selected.clear();
-        const panel=$('[data-sub-selection]');if(panel)panel.hidden=!selectMode;b.textContent=selectMode?'Done selecting':'Select';refreshCues();return;
+        const panel=$('[data-sub-selection]');if(panel)panel.hidden=!selectMode;b.textContent=selectMode?'Done selecting':'Select subtitles';refreshCues();return;
       }
       if(b.dataset.sourceAction==='toggle-compact'){
         if(!validCues())return;compact=!compact;b.textContent=compact?'Full details':'Transcript view';refreshCues();return;
